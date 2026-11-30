@@ -3,9 +3,13 @@ name: Release
 # Publishes a verified Native `.hmod` on a `v*` tag so players can install with:
 #   horizon-launcher mods add-github https://github.com/celso-abreu/Realistic_Terrain --trust-native-code
 #
-# A Release only carries a `.hmod` that `cargo horizon-mod` actually packed: if
-# the pinned SDK build cannot be fetched, this workflow fails instead of
-# publishing an empty or placeholder release. See `docs/KNOWN-ISSUES.md`.
+# The run is gated on the things this repository controls: tag/version match,
+# package invariants, and the engine build with tests and clippy. A Release only
+# ever carries a `.hmod` that `cargo horizon-mod` actually packed, so when the
+# pinned SDK build cannot be fetched the publish step is deferred (with the
+# reason in the job summary) instead of failing or shipping an empty release.
+# Re-run this workflow with `tag: v0.1.0` once the pin resolves.
+# See `docs/KNOWN-ISSUES.md`.
 
 on:
   push:
@@ -42,6 +46,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Set up Rust with clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
       - name: Verify tag matches horizon-mod.toml
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
@@ -53,37 +62,67 @@ jobs:
             exit 1
           fi
 
-      - name: Verify manifests, assets & engine build
+      - name: Verify manifests, assets & package layout
+        run: python3 tools/verify_assets.py
+
+      - name: Engine clippy (-D warnings) & unit tests
+        env:
+          RUSTFLAGS: -D warnings
         run: |
           set -euo pipefail
-          python3 tools/verify_assets.py
           python3 tools/sdk_stub.py
+          cd target/sdk-stub
+          cargo clippy --workspace --all-targets
+          cargo test --lib -p mod-realistic_terrain
 
-      - name: Set up Rust with clippy
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - name: Engine clippy & unit tests (-D warnings)
+      - name: Is the pinned Horizon build fetchable?
+        id: sdk
         run: |
           set -euo pipefail
-          cd target/sdk-stub
-          RUSTFLAGS="-D warnings" cargo clippy --workspace --all-targets
-          RUSTFLAGS="-D warnings" cargo test --lib -p mod-realistic_terrain
+          if git ls-remote "$HORIZON_SDK_REPO" | grep -qi "$HORIZON_SDK_COMMIT"; then
+            echo "reachable=true" >> "$GITHUB_OUTPUT"
+            echo "Pinned build $HORIZON_SDK_COMMIT is reachable."
+          else
+            echo "reachable=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Release deferred: the pinned Horizon SDK build is not fetchable"
+              echo
+              echo "Everything this repository controls passed: the tag matches"
+              echo "\`horizon-mod.toml\`, the package invariants hold, and the engine builds"
+              echo "with \`-D warnings\` and passes its unit tests."
+              echo
+              echo "**No release was published and no \`.hmod\` was attached**, because"
+              echo "\`$HORIZON_SDK_REPO\` does not advertise the pinned commit"
+              echo "\`$HORIZON_SDK_COMMIT\` (\`[native] horizon\`), so"
+              echo "\`cargo horizon-mod build\` cannot run here or anywhere else yet."
+              echo
+              echo "Once that build is published (or the pin is moved with"
+              echo "\`cargo horizon-mod pin <build>\` and \`HORIZON_SDK_COMMIT\` is updated in"
+              echo "\`ci.yml\`/\`release.yml\`), run this workflow again with"
+              echo "\`tag: ${{ inputs.tag || github.ref_name }}\`: it packs, checks and uploads"
+              echo "\`realistic_terrain.hmod\` + \`.sha256\` to the existing release."
+              echo
+              echo "Details: \`docs/KNOWN-ISSUES.md\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Release deferred::Pinned Horizon SDK build not fetchable; the .hmod cannot be packed yet (docs/KNOWN-ISSUES.md)."
+          fi
 
       - name: Cache cargo-horizon-mod binary
+        if: steps.sdk.outputs.reachable == 'true'
         uses: actions/cache@v5
         with:
           path: ~/.cargo/bin/cargo-horizon-mod
           key: cargo-horizon-mod-${{ runner.os }}-${{ env.HORIZON_SDK_COMMIT }}
 
       - name: Cache pinned Horizon SDK
+        if: steps.sdk.outputs.reachable == 'true'
         uses: actions/cache@v5
         with:
           path: .horizon/sdk
           key: horizon-sdk-${{ runner.os }}-${{ env.HORIZON_SDK_COMMIT }}
 
       - name: Install cargo-horizon-mod (pinned SDK commit)
+        if: steps.sdk.outputs.reachable == 'true'
         run: >-
           command -v cargo-horizon-mod >/dev/null 2>&1 ||
           cargo install --locked
@@ -92,13 +131,16 @@ jobs:
           cargo-horizon-mod
 
       - name: Pack & check realistic_terrain.hmod
+        if: steps.sdk.outputs.reachable == 'true'
         run: |
           set -euo pipefail
           cargo horizon-mod build
           cargo horizon-mod check target/horizon-mod/realistic_terrain.hmod
+          test -s target/horizon-mod/realistic_terrain.hmod
           (cd target/horizon-mod && sha256sum realistic_terrain.hmod > realistic_terrain.hmod.sha256)
 
       - name: Publish GitHub Release with the packed .hmod
+        if: steps.sdk.outputs.reachable == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag || github.ref_name }}
