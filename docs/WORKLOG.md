@@ -149,7 +149,7 @@ o `.hmod` sai assim que o build do SDK pinado estiver disponível.
 | `ci.yml` / `sdk-pack` | `cargo install cargo-horizon-mod --rev <pin>` + `cargo horizon-mod build` + `check` | Só quando o build pinado existir (ver §3) |
 | `ci.yml` / `security-audit` | licenças/manifestos + varredura de artefatos e credenciais | Sim |
 | `release.yml` | tag `v*` → valida versão → empacota → publica `.hmod` + `.sha256` | — |
-| `pages.yml` | monta `_site/` a partir de `docs/` e publica no GitHub Pages | — |
+| `pages.yml` | monta e confere `_site/` a partir de `docs/` e publica no GitHub Pages; se o Pages ainda não estiver habilitado no repositório, registra o aviso com o passo a passo em vez de falhar | — |
 
 ---
 
@@ -167,6 +167,8 @@ o `.hmod` sai assim que o build do SDK pinado estiver disponível.
 | `node --check docs/app.js` | **OK** |
 | Comparação Python × Rust do motor | **OK** — 8 amostras, mesma altura (`70,64,28,59,48,98,67,60`) |
 | `node --check docs/app.js` / `app.js` no portal | **OK** — portal servido localmente, todos os assets 200 |
+| CI no GitHub (`CI` #1, #2) | **OK** — 6 jobs verdes nas duas rodadas (Ubuntu/Windows/macOS, engine, sdk-pack, auditoria) |
+| `Deploy GitHub Pages` | **bloqueado** — token não pode criar o site; ver §3 e `docs/KNOWN-ISSUES.md` |
 
 Ferramentas desta validação (todas fora do repositório, nada versionado):
 Rust 1.99.0 + rustfmt 1.10 + clippy (pacotes npm de toolchain), Node 24.
@@ -196,9 +198,12 @@ Resumo:
    pinado pela skill. Se a API mudou, esses três pontos são os primeiros a
    ajustar.
 3. **Publicação do GitHub Pages precisa ser habilitada no repositório**
-   (Settings → Pages → Source: *GitHub Actions*). O workflow `pages.yml` usa
-   `actions/configure-pages` com `enablement: true`; se a organização bloquear
-   a habilitação automática, é preciso um clique humano.
+   (Settings → Pages → Source: *GitHub Actions*). O token do workflow **não**
+   tem permissão para criar o site (`403 Resource not accessible by
+   integration` no `POST /repos/.../pages`), então `actions/configure-pages`
+   com `enablement: true` não resolve. O `pages.yml` agora monta e confere o
+   bundle mesmo assim e escreve o passo a passo no *summary* (sem deixar a run
+   vermelha). É um clique humano de uma vez; o `.hmod` não depende disso.
 4. **Sem validação in-game.** Não há como rodar o Horizon Launcher neste
    ambiente: o terreno foi verificado por matemática (11 testes de invariantes,
    determinismo, cotas Y, continuidade C¹, rios) e por render offline, não por
