@@ -1,0 +1,31 @@
+[package]
+name = "mod-realistic_terrain"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "Realistic Terrain — native multi-threaded tectonic & hydrological worldgen mod for Horizon"
+
+[dependencies]
+# Pinned Horizon SDK API crate fetched into `.horizon/sdk/` by `cargo horizon-mod`.
+# Never a version, a git source or another path: the SDK build refuses those (`E_SDK_SOURCE`).
+# Native mods pin the exact Horizon & mixins commits in `horizon-mod.toml` (`[native]`).
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+
+[lints.rust]
+# Horizon's native entry wrapper overrides `deny(unsafe_code)` for its two generated FFI symbols;
+# never use `forbid(unsafe_code)` in a Horizon native mod (`01-the-mods-crate.md`).
+unsafe_code = "deny"
+unused_must_use = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+todo = "warn"
+unwrap_used = "warn"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3

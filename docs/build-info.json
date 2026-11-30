@@ -1,0 +1,22 @@
+{
+  "mod_id": "realistic_terrain",
+  "name": "Realistic Terrain",
+  "version": "0.1.0",
+  "tag": "v0.1.0",
+  "repo": "celso-abreu/Realistic_Terrain",
+  "sdk_commit": "f1bb66f353cf67f2aa4665293fc75c8d91186fc7",
+  "sdk_short": "f1bb66f",
+  "minecraft_target": "Java Edition 26.3 (Horizon Native)",
+  "git_sha": null,
+  "built_at_utc": null,
+  "hmod_filename": "realistic_terrain.hmod",
+  "has_bundled_hmod": false,
+  "bundled_download_url": null,
+  "bundled_versioned_url": null,
+  "release_latest_url": "https://github.com/celso-abreu/Realistic_Terrain/releases/latest/download/realistic_terrain.hmod",
+  "release_tagged_url": "https://github.com/celso-abreu/Realistic_Terrain/releases/download/v0.1.0/realistic_terrain.hmod",
+  "releases_page_url": "https://github.com/celso-abreu/Realistic_Terrain/releases",
+  "repo_url": "https://github.com/celso-abreu/Realistic_Terrain",
+  "hmod_size_bytes": null,
+  "hmod_sha256": null
+}

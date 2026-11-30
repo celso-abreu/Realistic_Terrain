@@ -1,0 +1,14 @@
+{
+  "config.realistic_terrain.continent_scale": "Escala Continental (%)",
+  "config.realistic_terrain.continent_scale.tooltip": "Comprimento horizontal das placas continentais e oceanos (100% = 1850 blocos).",
+  "config.realistic_terrain.relief_scale": "Escala de Relevo das Montanhas (%)",
+  "config.realistic_terrain.relief_scale.tooltip": "Multiplicador vertical das cordilheiras e picos alpinos.",
+  "config.realistic_terrain.ridge_sharpness": "Nitidez das Cristas Alpinas (%)",
+  "config.realistic_terrain.ridge_sharpness.tooltip": "Controla quão escarpadas e pontiagudas ficam as cristas rochosas.",
+  "config.realistic_terrain.river_width": "Largura dos Rios Meandrantes (%)",
+  "config.realistic_terrain.river_width.tooltip": "Largura dos canais fluviais contínuos e várzeas aluviais.",
+  "config.realistic_terrain.valley_carving": "Escavação de Vales Fluviais (%)",
+  "config.realistic_terrain.valley_carving.tooltip": "Intensidade com que os vales de rios cortam cadeias montanhosas.",
+  "config.realistic_terrain.log_worldgen_summary": "Exibir Resumo de Terreno ao Entrar",
+  "config.realistic_terrain.log_worldgen_summary.tooltip": "Mostra no chat os parâmetros ativos do Realistic Terrain ao entrar no mundo."
+}

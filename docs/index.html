@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Realistic Terrain — Download (.hmod)</title>
+  <meta
+    name="description"
+    content="Baixe a versão mais recente de Realistic Terrain (realistic_terrain.hmod) — geração realista nativa multi-thread para Horizon (Minecraft: Java Edition 26.3)."
+  />
+  <meta property="og:title" content="Realistic Terrain — Download (.hmod)" />
+  <meta
+    property="og:description"
+    content="Continentes tectônicos, cordilheiras alpinas, splines C¹ e rios meandrantes contínuos em Rust nativo multi-thread para o Horizon."
+  />
+  <meta property="og:image" content="./assets/icon.png" />
+  <link rel="icon" type="image/png" href="./assets/icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="status-pill">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span data-i18n="top.status">Native Multi-Thread &middot; Sempre atualizado</span>
+      </div>
+
+      <nav class="top-actions" aria-label="Links">
+        <a
+          href="https://github.com/celso-abreu/Realistic_Terrain"
+          target="_blank"
+          rel="noopener"
+        >
+          GitHub
+        </a>
+        <button
+          type="button"
+          class="lang-toggle"
+          id="lang-toggle"
+          aria-label="Alternar idioma"
+        >
+          EN
+        </button>
+      </nav>
+    </header>
+
+    <main class="stage">
+      <div class="emblem-wrap">
+        <img
+          class="emblem"
+          src="./assets/icon.png"
+          alt="Realistic Terrain — Alpine Cordillera & River"
+          width="116"
+          height="116"
+        />
+      </div>
+
+      <p class="overline">Tectonic Splines &middot; Ridged Peaks &middot; Rivers</p>
+      <h1 class="title">Realistic Terrain</h1>
+      <p class="subtitle" data-i18n="hero.subtitle">
+        Geração realista de terreno em Rust nativo multi-thread para o Horizon — continentes tectônicos, picos alpinos e rios contínuos.
+      </p>
+
+      <section class="card" aria-label="Download">
+        <a
+          id="primary-download-btn"
+          class="btn-download"
+          href="https://github.com/celso-abreu/Realistic_Terrain/releases/latest/download/realistic_terrain.hmod"
+          download="realistic_terrain.hmod"
+        >
+          <span class="btn-download-main">
+            <svg
+              class="dl-icon"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 4v11" />
+              <path d="m7.5 11.5 4.5 4.5 4.5-4.5" />
+              <path d="M5 19.5h14" />
+            </svg>
+            <span><span data-i18n="dl.cta">Baixar</span> <code>realistic_terrain.hmod</code></span>
+          </span>
+          <span class="btn-download-badge mono" id="dl-badge">v0.1.0</span>
+        </a>
+
+        <div class="build-meta mono">
+          <span id="meta-target">Horizon &middot; MC 26.3</span>
+          <span class="sep" aria-hidden="true">&middot;</span>
+          <span id="meta-size">Native .hmod</span>
+          <span class="sep" aria-hidden="true">&middot;</span>
+          <span id="meta-date">main</span>
+        </div>
+
+        <div class="divider" role="separator" aria-hidden="true">
+          <span>&#9670;</span>
+        </div>
+
+        <div class="install-block">
+          <h2 class="install-heading" data-i18n="install.heading">Instalação (Native Mod)</h2>
+          <ol class="install-list">
+            <li>
+              <span class="step-idx mono">01</span>
+              <span data-i18n="install.s1">
+                No Horizon Launcher, abra <code>Mods &gt; Add from GitHub</code> (ou use <code>Add native mod</code> com o <code>.hmod</code> baixado).
+              </span>
+            </li>
+            <li>
+              <span class="step-idx mono">02</span>
+              <span data-i18n="install.s2">
+                Cole <code>https://github.com/celso-abreu/Realistic_Terrain</code> e marque <code>Trust native code</code>.
+              </span>
+            </li>
+            <li>
+              <span class="step-idx mono">03</span>
+              <span data-i18n="install.s3">
+                Clique em <code>Native Build</code> na sua instância e crie um novo mundo!
+              </span>
+            </li>
+          </ol>
+        </div>
+
+        <p class="build-note" id="build-note" data-i18n="note.status" hidden>
+          O binário <code>.hmod</code> é publicado em GitHub Releases assim que o build
+          do SDK fixado estiver disponível — os passos acima funcionam com o código do
+          repositório.
+        </p>
+      </section>
+
+      <section class="card map-card" aria-label="Mapa do terreno / Terrain map">
+        <figure class="map-figure">
+          <img
+            class="map-image"
+            src="./assets/preview_seed_2026.png"
+            alt="Mapa topográfico do terreno gerado com a seed 2026"
+            width="384"
+            height="384"
+            loading="lazy"
+            decoding="async"
+          />
+        </figure>
+        <div class="map-caption">
+          <h2 class="install-heading" data-i18n="map.heading">O terreno, pela seed</h2>
+          <p data-i18n="map.body">
+            Região de 6144 &times; 6144 blocos com a seed <code>2026</code>, renderizada
+            pelo próprio motor do mod: continentes tectônicos, cordilheiras alpinas e
+            rios meandrantes escavando vales.
+          </p>
+          <p class="mono map-stats" id="map-stats">&nbsp;</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <a
+        id="release-link"
+        href="https://github.com/celso-abreu/Realistic_Terrain/releases/latest"
+        target="_blank"
+        rel="noopener"
+      >
+        <span data-i18n="foot.notes">Notas da versão</span>
+        <span class="mono" id="foot-version">v0.1.0</span> &#8599;
+      </a>
+      <span class="sep" aria-hidden="true">&middot;</span>
+      <span class="foot-muted">MIT OR Apache-2.0</span>
+    </footer>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

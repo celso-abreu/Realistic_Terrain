@@ -1,0 +1,14 @@
+{
+  "config.realistic_terrain.continent_scale": "Continental Plate Scale (%)",
+  "config.realistic_terrain.continent_scale.tooltip": "Horizontal wavelength of continents and oceans (100% = 1850 blocks).",
+  "config.realistic_terrain.relief_scale": "Mountain Relief Scale (%)",
+  "config.realistic_terrain.relief_scale.tooltip": "Vertical elevation multiplier for cordilleras and alpine peaks.",
+  "config.realistic_terrain.ridge_sharpness": "Alpine Ridge Sharpness (%)",
+  "config.realistic_terrain.ridge_sharpness.tooltip": "Controls how jagged mountain crests and arêtes appear.",
+  "config.realistic_terrain.river_width": "Meandering River Width (%)",
+  "config.realistic_terrain.river_width.tooltip": "Width of continental river channels and alluvial floodplains.",
+  "config.realistic_terrain.valley_carving": "Valley Erosion Carving (%)",
+  "config.realistic_terrain.valley_carving.tooltip": "How deeply river valleys excavate surrounding mountain ranges.",
+  "config.realistic_terrain.log_worldgen_summary": "Show Worldgen Summary on Join",
+  "config.realistic_terrain.log_worldgen_summary.tooltip": "Displays active Realistic Terrain parameters when joining a world."
+}
