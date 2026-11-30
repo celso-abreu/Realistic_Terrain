@@ -1,12 +1,15 @@
 name: Deploy GitHub Pages
 
-# Always deploys the bilingual download portal (`docs/` -> `_site/`) to
-# https://celso-abreu.github.io/Realistic_Terrain/. The `.hmod` is one artifact
-# among the release files, so it travels in GitHub Releases and the portal links
-# there; a Pages deploy must not fail because a binary could not be built.
+# Always assembles the bilingual download portal (`docs/` -> `_site/`) and, when
+# the repository has GitHub Pages enabled with "GitHub Actions" as its source,
+# deploys it to https://celso-abreu.github.io/Realistic_Terrain/.
 #
-# The native package is built and checked as part of CI (`sdk-pack` job) and of
-# the tagged Release workflow; see `docs/KNOWN-ISSUES.md` for the pinned SDK.
+# `actions/configure-pages` can create the site itself when the token is allowed
+# to (`enablement: true`); when it is not, this workflow reports exactly what to
+# enable instead of failing on something no commit can fix. See
+# `docs/KNOWN-ISSUES.md`.
+#
+# The `.hmod` is a release asset, built by `ci.yml`/`release.yml`, never here.
 
 on:
   push:
@@ -29,6 +32,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      pages_ready: ${{ steps.configure.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v6
 
@@ -41,8 +46,6 @@ jobs:
         run: python3 tools/verify_assets.py
 
       - name: Assemble the Pages bundle
-        # `--sync-docs` refreshes the committed `docs/build-info.json` in place;
-        # without it the bundle is a faithful copy of `docs/`.
         run: python3 tools/build_pages.py --out _site
 
       - name: Check the bundle
@@ -53,6 +56,7 @@ jobs:
           test -s _site/styles.css
           test -s _site/assets/icon.png
           test -s _site/build-info.json
+          test -s _site/assets/preview_seed_2026.png
           python3 - <<'PY'
           import json, pathlib
           info = json.loads(pathlib.Path("_site/build-info.json").read_text(encoding="utf-8"))
@@ -62,17 +66,41 @@ jobs:
           PY
 
       - name: Configure GitHub Pages
+        id: configure
+        continue-on-error: true
         uses: actions/configure-pages@v6
         with:
           enablement: true
 
+      - name: Report Pages setup
+        if: steps.configure.outcome != 'success'
+        run: |
+          {
+            echo "### GitHub Pages is not enabled for this repository"
+            echo
+            echo "The bundle in \`_site/\` was built and verified, but the site could not be"
+            echo "created with the workflow token (\`Resource not accessible by integration\`)."
+            echo
+            echo "Enable it once, by hand:"
+            echo
+            echo "1. **Settings → Pages**"
+            echo "2. *Build and deployment* → **Source: GitHub Actions**"
+            echo "3. Re-run this workflow (or push to \`main\`)."
+            echo
+            echo "The portal then appears at <https://celso-abreu.github.io/Realistic_Terrain/>."
+            echo "Nothing in the repository has to change."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Enable GitHub Pages::Settings -> Pages -> Source: GitHub Actions, then re-run this workflow."
+
       - name: Upload Pages artifact
+        if: steps.configure.outcome == 'success'
         uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
   deploy:
     needs: build
+    if: needs.build.outputs.pages_ready == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

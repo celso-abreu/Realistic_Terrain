@@ -181,6 +181,9 @@ def main() -> None:
     assert "cargo horizon-mod" not in pages_txt, (
         "pages.yml must not build the native package: a `.hmod` ships as a Release asset"
     )
+    assert "continue-on-error: true" in pages_txt, (
+        "pages.yml must degrade to a Settings hint when the token cannot create the site"
+    )
     assert "tools/build_pages.py" in pages_txt, "pages.yml must assemble the portal"
 
     for rs_path in (ROOT / "src").glob("*.rs"):

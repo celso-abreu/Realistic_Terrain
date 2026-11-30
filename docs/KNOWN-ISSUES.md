@@ -84,16 +84,35 @@ you do it.
 
 ---
 
-## 3. GitHub Pages must be enabled once for the repository
+## 3. GitHub Pages must be enabled once, by hand
 
-Settings → **Pages** → *Build and deployment* → Source: **GitHub Actions**. The
-workflow calls `actions/configure-pages@v6` with `enablement: true`, which does
-this automatically when the account and organization allow it; if the Pages
-site still 404s after the first run, enable it by hand and re-run
-`Deploy GitHub Pages`. The portal then lives at
-<https://celso-abreu.github.io/Realistic_Terrain/>.
+**Symptom.** The `Deploy GitHub Pages` run on `main` ends with:
 
----
+```text
+HttpError: Resource not accessible by integration
+  https://docs.github.com/rest/pages/pages#create-a-apiname-pages-site
+```
+
+**Why.** The repository has no Pages site yet, and the workflow token
+(`GITHUB_TOKEN`) is not allowed to *create* one (`POST /repos/…/pages` answers
+`403 Resource not accessible by integration`). `actions/configure-pages` with
+`enablement: true` cannot help against that, and no repository change can
+either: it is an account/organization permission.
+
+**What happens meanwhile.** `pages.yml` builds and verifies the whole bundle
+(`_site/index.html`, `app.js`, `styles.css`, the icons, the seed map and
+`build-info.json`) and then writes a notice in the job summary — it does **not**
+fail. Also, Pages is not required to ship the mod: the portal is documentation,
+and the `.hmod` is a Release asset.
+
+**Fix (one click + one re-run).**
+
+1. **Settings → Pages**
+2. *Build and deployment* → **Source: GitHub Actions**
+3. Re-run `Deploy GitHub Pages` (or push to `main`).
+
+The portal then lives at <https://celso-abreu.github.io/Realistic_Terrain/> and
+the workflow deploys on every push to `main` without further changes.
 
 ## 4. No in-game validation yet
 
