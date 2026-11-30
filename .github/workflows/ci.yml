@@ -1,0 +1,206 @@
+name: CI
+
+# Horizon Native Mod pipeline. Each job answers a different question:
+# 1. `fast-checks` (Ubuntu/Windows/macOS): are the manifests, the native package
+#    layout, the worldgen JSONs, the icon and the formatting valid?
+# 2. `engine-tests`: does the procedural engine compile and pass its unit tests
+#    with the mod's own lint level (`-D warnings`)? This runs against a stub of the
+#    mod API, so it needs neither the pinned SDK nor network access.
+# 3. `sdk-pack`: with the pinned SDK, does `cargo horizon-mod` pack and check
+#    `realistic_terrain.hmod`? This is the authoritative build. It only turns the
+#    run red once the pinned SDK build is fetchable; until then it reports a
+#    warning and the job summary says exactly what to do (see `docs/KNOWN-ISSUES.md`).
+# 4. `security-audit`: license and manifest audit.
+
+on:
+  push:
+    branches: ["main", "develop", "**"]
+  pull_request:
+    branches: ["main", "develop"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Must match `[native] horizon` in horizon-mod.toml (tools/verify_assets.py checks this).
+  HORIZON_SDK_COMMIT: f1bb66f353cf67f2aa4665293fc75c8d91186fc7
+  HORIZON_SDK_REPO: https://github.com/horizon-rust/horizon
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fast-checks:
+    name: Verify & Format (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Verify Horizon Native manifests, worldgen JSONs, icon & lang parity
+        run: python3 tools/verify_assets.py
+
+      - name: Smoke-test offline terrain preview generator
+        run: python3 tools/preview_terrain.py --seed 2026 --size 48 --step 24 --out target/ci_preview.png
+
+      - name: Build the static download portal (docs -> _site)
+        run: python3 tools/build_pages.py --out _site
+
+      - name: Check Rust formatting (rustfmt)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: rustfmt --check
+        run: cargo fmt --all -- --check
+
+  engine-tests:
+    name: Engine Build, Clippy & Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Rust with clippy & rustfmt
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo target
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: engine-stub
+
+      - name: Write the stub SDK workspace (target/sdk-stub)
+        run: python3 tools/sdk_stub.py
+
+      - name: Clippy (-D warnings)
+        working-directory: target/sdk-stub
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo clippy --workspace --all-targets
+
+      - name: Unit tests
+        working-directory: target/sdk-stub
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo test --lib -p mod-realistic_terrain
+
+  sdk-pack:
+    name: Horizon SDK Pack & Registry Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: "1"
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: horizon-native-sdk-${{ env.HORIZON_SDK_COMMIT }}
+
+      - name: Cache cargo-horizon-mod binary
+        uses: actions/cache@v5
+        with:
+          path: ~/.cargo/bin/cargo-horizon-mod
+          key: cargo-horizon-mod-${{ runner.os }}-${{ env.HORIZON_SDK_COMMIT }}
+
+      - name: Cache pinned Horizon SDK
+        uses: actions/cache@v5
+        with:
+          path: .horizon/sdk
+          key: horizon-sdk-${{ runner.os }}-${{ env.HORIZON_SDK_COMMIT }}
+
+      - name: Is the pinned Horizon build fetchable?
+        id: sdk
+        run: |
+          set -euo pipefail
+          if git ls-remote "$HORIZON_SDK_REPO" | grep -qi "$HORIZON_SDK_COMMIT"; then
+            echo "reachable=true" >> "$GITHUB_OUTPUT"
+            echo "Pinned build $HORIZON_SDK_COMMIT is reachable."
+          else
+            echo "reachable=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Horizon SDK build not fetchable"
+              echo
+              echo "\`$HORIZON_SDK_REPO\` does not advertise the pinned commit \`$HORIZON_SDK_COMMIT\`"
+              echo "(\`[native] horizon\` in \`horizon-mod.toml\`)."
+              echo "The pack step is skipped, not failed: nothing in this repository can fix a"
+              echo "build it does not own. See \`docs/KNOWN-ISSUES.md\` for the exact steps once"
+              echo "the pinned build is published."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning file=horizon-mod.toml,line=16,title=Pinned Horizon build not fetchable::Skipping cargo horizon-mod pack/check; the .hmod cannot be built until the pinned SDK build is published (docs/KNOWN-ISSUES.md)."
+          fi
+
+      - name: Install cargo-horizon-mod (pinned SDK commit)
+        if: steps.sdk.outputs.reachable == 'true'
+        run: >-
+          command -v cargo-horizon-mod >/dev/null 2>&1 ||
+          cargo install --locked
+          --git "$HORIZON_SDK_REPO"
+          --rev "$HORIZON_SDK_COMMIT"
+          cargo-horizon-mod
+
+      - name: Fetch SDK, scan API uses.json & pack realistic_terrain.hmod
+        if: steps.sdk.outputs.reachable == 'true'
+        run: cargo horizon-mod build
+
+      - name: Registry check (.hmod)
+        if: steps.sdk.outputs.reachable == 'true'
+        run: cargo horizon-mod check target/horizon-mod/realistic_terrain.hmod
+
+      - name: Generate SHA-256
+        if: steps.sdk.outputs.reachable == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        run: (cd target/horizon-mod && sha256sum realistic_terrain.hmod > realistic_terrain.hmod.sha256)
+
+      - name: Upload release .hmod artifact
+        if: steps.sdk.outputs.reachable == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v6
+        with:
+          name: realistic_terrain-hmod
+          path: |
+            target/horizon-mod/realistic_terrain.hmod
+            target/horizon-mod/realistic_terrain.hmod.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  security-audit:
+    name: License & Advisory Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Verify SPDX license headers, manifests & package layout
+        run: python3 tools/verify_assets.py
+
+      - name: Check for committed secrets or build artifacts
+        run: |
+          set -euo pipefail
+          if git ls-files | grep -E '^(target|\.horizon|_site)/' ; then
+            echo "::error::build output must stay untracked"
+            exit 1
+          fi
+          if git ls-files -z | xargs -0 grep -IlE '(ghp_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)'; then
+            echo "::error::a credential-shaped string is committed"
+            exit 1
+          fi
+          echo "No build output and no credential-shaped strings tracked."

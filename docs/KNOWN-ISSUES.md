@@ -1,0 +1,136 @@
+# Known issues
+
+Everything that still stands between this repository and a `.hmod` that players
+can install, with what to do about each item. `docs/WORKLOG.md` is the change
+log; this page is the current state.
+
+---
+
+## 1. The pinned Horizon SDK build is not publicly fetchable
+
+**Symptom.** `cargo horizon-mod build` cannot run, and neither can
+`cargo install --locked --git https://github.com/horizon-rust/horizon --rev f1bb66f353cf67f2aa4665293fc75c8d91186fc7 cargo-horizon-mod`:
+
+```text
+remote: Repository not found.
+fatal: repository 'https://github.com/horizon-rust/horizon/' not found
+```
+
+`https://github.com/horizon-rust/horizon` answers **404** for anonymous users,
+for `api.github.com/repos/horizon-rust/horizon`, for `codeload` and for
+`git ls-remote`. The organization page lists the repository as public, so the
+whole *organization* is not visible to this account: the build the mod pins in
+`[native] horizon` (and the `horizon-mixins` revision in `[native] mixins`)
+cannot be downloaded from here or from GitHub Actions.
+
+**What this blocks.**
+
+- `realistic_terrain.hmod`: no binary can be packed, so no Release can carry one.
+  The `Release` workflow will refuse to publish an artifact-less release rather
+  than ship something broken.
+- The authoritative `cargo horizon-mod check` pass.
+
+**What still works.** Everything that does not need the SDK:
+
+- `tools/verify_assets.py` (manifests, native package layout, JSON, icon, lang
+  parity, workflow pins, README/tree drift);
+- `tools/sdk_stub.py` + `cargo clippy`/`cargo test --lib` — the real engine
+  source, compiled and unit-tested against a stub of the mod API;
+- `tools/preview_terrain.py` and `tools/build_pages.py`.
+
+**CI behaviour.** The `sdk-pack` job first runs `git ls-remote` against the
+pinned repository. When the pin is not advertised it writes a warning to the job
+summary and skips pack/check, instead of failing a pull request because a
+third-party repository is unreachable. As soon as the pin resolves, the same job
+installs `cargo-horizon-mod`, packs and checks the `.hmod` — no workflow change
+needed.
+
+**To fix, one of:**
+
+1. Publish `horizon-rust/horizon` with the pinned build (then also confirm
+   `horizon-mixins` at `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`), and re-run
+   `CI` → `sdk-pack`, then the `Release` workflow with `tag: v0.1.0`; or
+2. Repin to a build that is public: `cargo horizon-mod pin <build>`, which
+   updates `[native] horizon` in `horizon-mod.toml`; then
+   `python3 tools/verify_assets.py` (it checks that every workflow's
+   `HORIZON_SDK_COMMIT` matches the manifest) and commit both.
+
+---
+
+## 2. Three API items are only covered by the pinned build
+
+The engine was compiled against a stub of `mod_api` whose shapes were taken from
+the public upstream (`sunrise-org/sunrise`, the public fork of Horizon with the
+same `mod_api` crate, `crates/sunrise-mod-vocab`). These are confirmed by that
+source:
+
+| Item used in `src/` | Upstream shape |
+| --- | --- |
+| `ChunkGenerator::build_terrain(&self, &mut dyn ChunkAccess)` | confirmed (`world/chunk_generator.rs`) |
+| `ChunkGenerator::vanilla_stages`, `VanillaStages { surface, carvers, structures, features }` | confirmed |
+| `ChunkAccess::{seed, pos, min_y, height, state, set_block}` | confirmed |
+| `BiomeSource::{possible_biomes, noise_biome([i32; 3], i64) -> u16}` | confirmed |
+| `Registrar::register_chunk_generator` / `register_biome_source` (inherent on `dyn Registrar`, generic over the implementor) | confirmed |
+| `Registrar::register_dimension(name, DimensionSettings)` | confirmed |
+| `SliderSetting`, `ToggleSetting`, `SettingRegistry::{add_slider, add_toggle}` | **stub-only shape** |
+| `DensityFunctionType` + `register_density_function_type` | **not in the public upstream yet** (it is tracked upstream as “native mods register their own density function types”) |
+| `Registrar::declare_biome_region` + `BiomeRegion`/`BiomePoint` | **not in the public upstream yet** |
+
+If the pinned SDK disagrees, the first places to adjust are
+`src/generator.rs` (`TectonicReliefDensityType`) and `src/lib.rs`
+(`cordillera_overworld_region`, `DimensionSettings`, the settings registry).
+`python3 tools/verify_assets.py` keeps the rest of the package consistent while
+you do it.
+
+---
+
+## 3. GitHub Pages must be enabled once for the repository
+
+Settings → **Pages** → *Build and deployment* → Source: **GitHub Actions**. The
+workflow calls `actions/configure-pages@v6` with `enablement: true`, which does
+this automatically when the account and organization allow it; if the Pages
+site still 404s after the first run, enable it by hand and re-run
+`Deploy GitHub Pages`. The portal then lives at
+<https://celso-abreu.github.io/Realistic_Terrain/>.
+
+---
+
+## 4. No in-game validation yet
+
+Nothing here has been loaded by the Horizon Launcher: this environment has no
+launcher, no game and no GPU. What was verified instead:
+
+- 14 unit tests over the engine (hash determinism and avalanche, noise bounds,
+  ridged-multifractal range, domain-warp smoothness, C¹ monotone splines, the
+  coastline crossing sea level, erosion → relief ordering, river suppression in
+  deep ocean, channel excavation below sea level, Y bounds and reproducibility
+  of column sampling, biome index validity, the height distribution reaching the
+  alpine band, rivers staying inland, and `relief_scale` actually changing shape);
+- a seed-exact offline render (`tools/preview_terrain.py`), checked against the
+  Rust engine sample for sample;
+- a clean `cargo clippy` at the mod's own lint level (`-D warnings`).
+
+Expected behaviour once built, from `src/` and the README:
+
+- the Overworld gains the `realistic_terrain:cordillera` biome region
+  (`weight = 6`);
+- the custom dimension `realistic_terrain:frontier` (Y −64..320) is generated by
+  `realistic_terrain:frontier` + `realistic_terrain:continental_biomes`;
+- `realistic_terrain:tectonic_relief` can be used from density-function JSON.
+
+---
+
+## 5. Non-blocking notes
+
+- **`--sync-docs` is for maintainers.** `tools/build_pages.py --sync-docs`
+  rewrites `docs/build-info.json`; CI uses `--out _site` and never commits.
+- **`tools/sdk_stub.py` is not the SDK.** It is a shape-compatible stub for
+  offline linting and tests; `cargo horizon-mod build` stays the authority.
+- **Shape constants live in two places.** `src/generator.rs` holds
+  `CONTINENT_GAIN`, `EROSION_GAIN`, `RIDGE_EXPONENT`; `tools/preview_terrain.py`
+  mirrors them (plus the salts) for the offline render. Change both, re-render
+  `docs/assets/preview_seed_2026.png` and refresh the numbers in `docs/app.js`
+  (`MAP_STATS`).
+- **Version bumps** must touch `horizon-mod.toml` and `Cargo.toml` together
+  (`tools/verify_assets.py` enforces it) plus a `## \`vX.Y.Z\`` entry in
+  `CHANGELOG.md` and the `vX.Y.Z` badge in `README.md`.
