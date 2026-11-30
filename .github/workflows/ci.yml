@@ -86,12 +86,17 @@ jobs:
       - name: Write the stub SDK workspace (target/sdk-stub)
         run: python3 tools/sdk_stub.py
 
-      - name: Clippy (-D warnings) & unit tests
-        run: |
-          set -euo pipefail
-          cd target/sdk-stub
-          RUSTFLAGS="-D warnings" cargo clippy --workspace --all-targets
-          RUSTFLAGS="-D warnings" cargo test --lib -p mod-realistic_terrain
+      - name: Clippy (-D warnings)
+        working-directory: target/sdk-stub
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo clippy --workspace --all-targets
+
+      - name: Unit tests
+        working-directory: target/sdk-stub
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo test --lib -p mod-realistic_terrain
 
   sdk-pack:
     name: Horizon SDK Pack & Registry Check
@@ -137,7 +142,7 @@ jobs:
               echo "build it does not own. See \`docs/KNOWN-ISSUES.md\` for the exact steps once"
               echo "the pinned build is published."
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning title=Pinned Horizon build not fetchable::Skipping pack/check; see docs/KNOWN-ISSUES.md"
+            echo "::warning file=horizon-mod.toml,line=16,title=Pinned Horizon build not fetchable::Skipping cargo horizon-mod pack/check; the .hmod cannot be built until the pinned SDK build is published (docs/KNOWN-ISSUES.md)."
           fi
 
       - name: Install cargo-horizon-mod (pinned SDK commit)
