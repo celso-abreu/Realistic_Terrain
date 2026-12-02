@@ -59,6 +59,19 @@ All notable changes to **Realistic Terrain** follow [Semantic Versioning 2.0.0](
   instead of the runner label, so the runner can change again without renaming the check — and
   the job timeout went 15 → 25 minutes for real hangs.
 
+### Build
+- **`tools/build_hmod.py`: packs `realistic_terrain.hmod` with no SDK release.** The official
+  `cargo horizon-mod build` fetches the SDK from `horizon-rust/horizon` releases, which 404 (issue
+  §1). The tool has a supported alternative — `sdk_fetch::game_tree` builds against a checkout
+  when `horizon-mod-api` is a path to its `crates/horizon-mod-api` inside the same workspace — so
+  the script clones the public mirror, copies this repository into a throwaway folder there, and
+  builds there. No `sdk.json`, checksum or signature is written or forged, and the repository is
+  untouched (`target/` only). It reports honestly when the package can only come out
+  exact-build-only, and when the packager needs the wasm standard library that only the release
+  builds. `docs/BUILD-HMOD.md` is the Windows walkthrough.
+- **Note on the format:** `.hnmod` is retired — launcher 0.2.70 unified everything into `.hmod`.
+  Anything this repository produces is `.hmod`.
+
 ### Notes
 - The dedicated-server config file (`Hooks::register_configs` /
   `config_loading`) is deliberately **not** wired yet: the listener's argument

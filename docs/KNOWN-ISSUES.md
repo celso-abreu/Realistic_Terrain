@@ -45,15 +45,31 @@ third-party repository is unreachable. As soon as the pin resolves, the same job
 installs `cargo-horizon-mod`, packs and checks the `.hmod` — no workflow change
 needed.
 
-**To fix, one of:**
+**What to do, in order:**
 
-1. Publish `horizon-rust/horizon` with the pinned build (then also confirm
-   `horizon-mixins` at `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`), and re-run
-   `CI` → `sdk-pack`, then the `Release` workflow with `tag: v0.1.0`; or
-2. Repin to a build that is public: `cargo horizon-mod pin <build>`, which
-   updates `[native] horizon` in `horizon-mod.toml`; then
-   `python3 tools/verify_assets.py` (it checks that every workflow's
-   `HORIZON_SDK_COMMIT` matches the manifest) and commit both.
+1. **Build it locally, without the release.** `python3 tools/build_hmod.py`
+   (on Windows: `py tools\build_hmod.py`) clones the public mirror
+   `rdbtCVS/horizon`, drops a copy of this repository into it with the
+   `horizon-mod-api` path pointed at that tree and builds there — the supported
+   `sdk_fetch::game_tree` route, which fetches **no** SDK. Nothing is forged and
+   the repository is untouched (`target/` only). `docs/BUILD-HMOD.md` is the
+   step-by-step for a Windows machine with the launcher. The first run compiles
+   the game from source: 30–60 minutes, ~15 GB under `target/`.
+2. **Publish `horizon-rust/horizon`** with the pinned build (and confirm
+   `horizon-mixins` at `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`), then re-run
+   `CI` → `sdk-pack` and the `Release` workflow with `tag: v0.1.0`. This is the
+   only route that also gives a package portable across Nightlies.
+3. **Repin to a public build**: `cargo horizon-mod pin <build>` (updates
+   `[native] horizon`), then `python3 tools/verify_assets.py` — it checks that
+   every workflow's `HORIZON_SDK_COMMIT` matches the manifest — and commit both.
+   Note the mirror carries **no** `sdk-*` releases today, so this repins to
+   nothing fetchable; it becomes an option only if the mirror publishes assets.
+
+The local route (1) is exact-build-only unless the mirror's tree carries the
+pinned surface: with no published surface there is nothing to scan the uses
+table against, and `cargo horizon-mod build` says so. It also cannot rebuild the
+wasm standard library (`-Zbuild-std`, a nightly), so if the packager asks for
+it, no `.hmod` can be produced until the release is back.
 
 ---
 

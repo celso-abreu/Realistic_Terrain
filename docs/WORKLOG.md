@@ -237,6 +237,38 @@ continua recebendo runner. Duas mudanças em `ci.yml`:
 
 `timeout-minutes` do job foi de 15 para 25: ele **não** cobre tempo de fila, só execução.
 
+### 1.8 Build local do `.hmod` sem o release do SDK
+
+`tools/build_hmod.py` (novo) + `docs/BUILD-HMOD.md` (novo, em PT-BR para Windows).
+
+A cadeia, verificada no código da árvore pública (`rdbtCVS/horizon`, acessível de novo):
+
+1. `sdk_fetch::game_tree()` devolve a árvore do jogo quando a dependência
+   `horizon-mod-api` é **path** para `crates/horizon-mod-api` *e* o projeto está
+   dentro do workspace dela — nesse caso o `cargo horizon-mod` **não baixa SDK**.
+2. O `Layouts::build` roda `cargo metadata` com a toolchain **pinada** da árvore
+   (`tools/ci/rust-version` = `1.99.1`), via `rustup run`.
+3. `Index::read` só confere formato, `build.commit` e a coerência dos nomes de
+   asset — `sdk.json` **não** carrega hash do conteúdo. Como o caminho (1) evita
+   todo o `fetch`, nada precisa ser forjado; e não foi.
+4. O `Cargo.toml` do mod **não** pode ser reescrito em definitivo:
+   `check_sdk_dependency` exige a forma `.horizon/sdk/api/crates` e o
+   `verify_assets.py` também. Por isso a reescrita acontece só na **cópia
+   descartável**, dentro da árvore.
+
+Validado aqui com um *test double* de `rustup` e de `cargo-horizon-mod` (o sandbox
+não alcança `crates.io` nem `sh.rustup.rs`): os 6 passos rodam, a reescrita é
+feita, a saída do build é lida, o `.hmod` é copiado para
+`target/horizon-mod/` e os dois diagnósticos (exact-build-only e *missing
+required inputs*) aparecem. Falhas encontradas e corrigidas nesse processo:
+o projeto tem de ficar **dentro** da árvore (`starts_with`), rodar o script de
+novo precisa limpar a cópia anterior, e o `cargo install` do tool tem de vir
+**antes** de registrar o membro temporário no workspace.
+
+**Não validado:** o build de verdade (rede) e o carregamento em jogo. Se o
+empacotador exigir a *wasm standard library* (`-Zbuild-std`, nightly), o `.hmod`
+não sai por nenhum caminho até o release voltar — e o script diz isso.
+
 ---
 
 ## 2. Validação executada localmente (30/11/2026)
