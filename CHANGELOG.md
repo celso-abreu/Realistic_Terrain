@@ -33,6 +33,12 @@ All notable changes to **Realistic Terrain** follow [Semantic Versioning 2.0.0](
   after a restart. The handler's signature is the one the pin's own dispatch
   generator emits (`dispatch.rs:2069`).
 
+- **`frontier` gets the right sea level.** `DimensionSettings.sea_level` is now
+  `Some(SEA_LEVEL)` (63) — a level whose chunk generator is a mod's own cannot be
+  read a sea level from the noise settings, and mob spawning, rain, snow, maps and
+  phantoms use this value — and `noise_settings` names `minecraft:overworld`, which
+  is where the surface/carvers/structures vanilla stages take their settings from.
+
 ### Notes
 - The dedicated-server config file (`Hooks::register_configs` /
   `config_loading`) is deliberately **not** wired yet: the listener's argument

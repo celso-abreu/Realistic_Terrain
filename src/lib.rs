@@ -14,7 +14,7 @@ mod tests;
 
 use crate::constants::{
     BIOME_SOURCE_FULL_ID, BIOME_SOURCE_ID, DENSITY_FN_ID, DIMENSION_ID, GENERATOR_FULL_ID,
-    GENERATOR_ID, OVERWORLD_REGION_ID, WORLD_HEIGHT, WORLD_MIN_Y,
+    GENERATOR_ID, OVERWORLD_REGION_ID, SEA_LEVEL, WORLD_HEIGHT, WORLD_MIN_Y,
 };
 use crate::generator::{
     ContinentalBiomeSource, RealisticChunkGenerator, TectonicReliefDensityType,
@@ -124,6 +124,10 @@ impl Hooks for RealisticTerrainMod {
         registrar.register_biome_source(BIOME_SOURCE_ID, ContinentalBiomeSource);
         registrar.register_density_function_type(DENSITY_FN_ID, TectonicReliefDensityType);
 
+        // `frontier` generates its own terrain, so the game cannot read a sea level from the
+        // noise settings: `sea_level` must be the one `src/generator.rs` fills water to
+        // (`SEA_LEVEL`), or mob spawning, rain and maps would disagree with the lakes and seas.
+        // Everything else (Overworld weather, skylight, beds, the day cycle) is the default.
         registrar.register_dimension(
             DIMENSION_ID,
             DimensionSettings {
@@ -131,7 +135,9 @@ impl Hooks for RealisticTerrainMod {
                 height: WORLD_HEIGHT,
                 logical_height: WORLD_HEIGHT,
                 generator: GENERATOR_FULL_ID.into(),
+                noise_settings: "minecraft:overworld".into(),
                 mod_biome_source: Some(BIOME_SOURCE_FULL_ID.into()),
+                sea_level: Some(SEA_LEVEL),
                 ..DimensionSettings::default()
             },
         );

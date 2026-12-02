@@ -87,6 +87,16 @@ CHECKS: list[tuple[str, str, str]] = [
         "owner = \"mod_id\"",
     ),
     (
+        "DimensionSettings::sea_level (a mod generator reads none itself)",
+        "crates/horizon-mod-vocab/src/world/dimension.rs",
+        "pub sea_level: Option<i32>,",
+    ),
+    (
+        "DimensionSettings::noise_settings (vanilla stages' source)",
+        "crates/horizon-mod-vocab/src/world/dimension.rs",
+        "pub noise_settings: String,",
+    ),
+    (
         "typed setting reads",
         "crates/horizon-mod-vocab/src/host/config.rs",
         "fn setting_f64(&self, key: &str) -> Option<f64>;",

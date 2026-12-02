@@ -71,7 +71,7 @@ in that tree — file, symbol and signature — not guessed:
 | `Hooks::player_logged_in(&self, &mut dyn ServerHost, &mut PlayerLoggedInEvent<'_>)` | `docs/modding/src/how-to/world/delayed-tasks.md` |
 | `ChunkGenerator`, `BiomeSource`, `DensityFunctionType` + `register_*` | `crates/horizon-mod-vocab/src/parts/` |
 | `Registrar::declare_biome_region` / `BiomeRegion` | `parts/biome_region.rs` |
-| `DimensionSettings` (`..Default::default()`, the struct is non-exhaustive) | `parts/dimension.rs` |
+| `DimensionSettings` (`..Default::default()`; `noise_settings`, `sea_level`) | `world/dimension.rs:92-181` |
 | `Registrar::block_key(&mut self, &str) -> BlockKey` | `parts/blocks.rs:133` |
 | `SettingSpec::{range, toggle}(…).tooltip(…)` + `SettingsRegistrar::register_setting` | `crates/horizon-mod-vocab/src/content/mod_settings.rs` |
 | `RegistrationContext::setting(mod_id, key) -> Result<Option<String>, …>` | `world/phase.rs:661`, kept-value reads |

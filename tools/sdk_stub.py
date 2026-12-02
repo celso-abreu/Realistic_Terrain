@@ -325,8 +325,10 @@ pub struct DimensionSettings {
     pub height: i32,
     pub logical_height: i32,
     pub generator: String,
+    pub noise_settings: String,
     pub biome: String,
     pub mod_biome_source: Option<String>,
+    pub sea_level: Option<i32>,
 }
 
 #[derive(Clone, Debug)]

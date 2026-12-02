@@ -146,7 +146,7 @@ o `.hmod` sai assim que o build do SDK pinado estiver disponível.
 | --- | --- | --- |
 | `ci.yml` / `fast-checks` | `verify_assets.py`, `preview_terrain.py`, `build_pages.py`, `cargo fmt --check` (matriz Ubuntu/Windows/macOS) | Sim |
 | `ci.yml` / `engine-tests` | stub do SDK + `RUSTFLAGS=-D warnings cargo clippy` + `cargo test --lib` (20 testes) | Sim |
-| `ci.yml` / `api-parity` | `tools/sdk_parity.py` compara o stub com a árvore pinada (11 formas de API); pula com aviso enquanto o pin não for alcançável | Sim, quando o pin existir |
+| `ci.yml` / `api-parity` | `tools/sdk_parity.py` compara o stub com a árvore pinada (13 formas de API); pula com aviso enquanto o pin não for alcançável | Sim, quando o pin existir |
 | `ci.yml` / `sdk-pack` | `cargo install cargo-horizon-mod --rev <pin>` + `cargo horizon-mod build` + `check` | Só quando o build pinado existir (ver §3) |
 | `ci.yml` / `security-audit` | licenças/manifestos + varredura de artefatos e credenciais | Sim |
 | `release.yml` | tag `v*` → valida versão → empacota → publica `.hmod` + `.sha256` | — |
@@ -194,6 +194,13 @@ assinatura quebraria o build inteiro do mod. Enquanto isso, as opções de terre
 são do cliente (`Options > Mods > Realistic Terrain`), e o servidor usa os
 padrões afinados. O passo a passo está em `docs/KNOWN-ISSUES.md` §2b.
 
+**Correção de dimensão:** `DimensionSettings::sea_level` estava implícito. Um
+nível cujo gerador é de mod **não tem** nível do mar legível nas *noise settings*
+(`world/dimension.rs`), então `frontier` agora declara `sea_level: Some(SEA_LEVEL)`
+e `noise_settings: "minecraft:overworld"` (de onde os estágios vanilla tiram
+superfície, aquífero dos *carvers* e base de estruturas). Sem isso, spawn de
+mobs, chuva/neve, mapas e phantoms usariam 63 “por acidente”, não por contrato.
+
 **Guarda-corpo novo:** `tools/sdk_parity.py` compara o stub com a árvore pinada
 (arquivo + declaração) e o job `api-parity` roda isso no CI assim que o pin for
 alcançável — a divergência aparece ali, não dentro do `cargo horizon-mod build`.
@@ -213,7 +220,7 @@ alcançável — a divergência aparece ali, não dentro do `cargo horizon-mod b
 | `rustfmt --check --edition 2024 src/*.rs` | **OK** — 9/9 sem diferenças |
 | `cargo clippy` (stub, `RUSTFLAGS=-D warnings`, `--all-targets`) | **OK** — 0 avisos |
 | `cargo test --lib` (stub) | **OK** — 21/21 testes passando |
-| `python3 tools/sdk_parity.py --pin <checkout f1bb66f> --strict` | **OK** — 11/11 formas de API conferidas |
+| `python3 tools/sdk_parity.py --pin <checkout f1bb66f> --strict` | **OK** — 13/13 formas de API conferidas |
 | `node --check docs/app.js` | **OK** |
 | Comparação Python × Rust do motor | **OK** — 8 amostras, mesma altura (`70,64,28,59,48,98,67,60`) |
 | `node --check docs/app.js` / `app.js` no portal | **OK** — portal servido localmente, todos os assets 200 |

@@ -100,7 +100,7 @@ tools/
   preview_terrain.py        # Seed-exact port of the engine's sampling; shaded hypsometric PNG + --stats
   build_pages.py            # Static GitHub Pages portal builder (`docs/` -> `_site/`)
   sdk_stub.py               # Writes a stub mod-API workspace so `cargo test`/`clippy` run without the SDK
-  sdk_parity.py             # Diffs that stub against a checkout of the pinned SDK (11 shapes)
+  sdk_parity.py             # Diffs that stub against a checkout of the pinned SDK (13 shapes)
 docs/                       # Bilingual (PT-BR / EN) download portal + maintainer notes
   assets/preview_seed_2026.png # Seed 2026 terrain map, rendered by preview_terrain.py
   KNOWN-ISSUES.md           # What still blocks a shippable `.hmod`, and the fix for each item
