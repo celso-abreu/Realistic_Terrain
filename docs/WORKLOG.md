@@ -146,7 +146,7 @@ o `.hmod` sai assim que o build do SDK pinado estiver disponível.
 | --- | --- | --- |
 | `ci.yml` / `fast-checks` | `verify_assets.py`, `preview_terrain.py`, `build_pages.py`, `cargo fmt --check` (matriz Ubuntu/Windows/macOS) | Sim |
 | `ci.yml` / `engine-tests` | stub do SDK + `RUSTFLAGS=-D warnings cargo clippy` + `cargo test --lib` (20 testes) | Sim |
-| `ci.yml` / `api-parity` | `tools/sdk_parity.py` compara o stub com a árvore pinada (13 formas de API); pula com aviso enquanto o pin não for alcançável | Sim, quando o pin existir |
+| `ci.yml` / `api-parity` | `tools/sdk_parity.py` compara o stub com a árvore pinada (15 formas de API); pula com aviso enquanto o pin não for alcançável | Sim, quando o pin existir |
 | `ci.yml` / `sdk-pack` | `cargo install cargo-horizon-mod --rev <pin>` + `cargo horizon-mod build` + `check` | Só quando o build pinado existir (ver §3) |
 | `ci.yml` / `security-audit` | licenças/manifestos + varredura de artefatos e credenciais | Sim |
 | `release.yml` | tag `v*` → valida versão → empacota → publica `.hmod` + `.sha256` | — |
@@ -201,6 +201,17 @@ e `noise_settings: "minecraft:overworld"` (de onde os estágios vanilla tiram
 superfície, aquífero dos *carvers* e base de estruturas). Sem isso, spawn de
 mobs, chuva/neve, mapas e phantoms usariam 63 “por acidente”, não por contrato.
 
+**Custo por chunk do nó de densidade:** `DensityFunction::fill` agora é
+sobrescrito. O valor de `realistic_terrain:tectonic_relief` não depende de y
+(`varies_with_y` = `false`), mas o *default* da trait chama `sample` em **cada
+slot** do volume, e cada `sample` custa uma coluna inteira (fBm continental,
+multifractal com cristas, *domain warp*, rede de rios). Com o grafo de densidade
+lido por chunk — e de novo por *far terrain*, alturas de estrutura, clima e
+aquíferos, nas threads de worldgen — uma coluna é calculada e repetida por todo
+o eixo y do buffer (layout da API: y mais rápido, depois x, depois z), gravando
+todos os slots. Um teste novo compara `fill` com `sample` slot a slot e confere
+finitude e o `range()` declarado.
+
 **Guarda-corpo novo:** `tools/sdk_parity.py` compara o stub com a árvore pinada
 (arquivo + declaração) e o job `api-parity` roda isso no CI assim que o pin for
 alcançável — a divergência aparece ali, não dentro do `cargo horizon-mod build`.
@@ -219,8 +230,8 @@ alcançável — a divergência aparece ali, não dentro do `cargo horizon-mod b
 | `python3 tools/preview_terrain.py --seed 2026 --size 384 --step 16 --stats` | **OK** — PNG 384×384 + estatísticas, ~21 s |
 | `rustfmt --check --edition 2024 src/*.rs` | **OK** — 9/9 sem diferenças |
 | `cargo clippy` (stub, `RUSTFLAGS=-D warnings`, `--all-targets`) | **OK** — 0 avisos |
-| `cargo test --lib` (stub) | **OK** — 21/21 testes passando |
-| `python3 tools/sdk_parity.py --pin <checkout f1bb66f> --strict` | **OK** — 13/13 formas de API conferidas |
+| `cargo test --lib` (stub) | **OK** — 22/22 testes passando |
+| `python3 tools/sdk_parity.py --pin <checkout f1bb66f> --strict` | **OK** — 15/15 formas de API conferidas |
 | `node --check docs/app.js` | **OK** |
 | Comparação Python × Rust do motor | **OK** — 8 amostras, mesma altura (`70,64,28,59,48,98,67,60`) |
 | `node --check docs/app.js` / `app.js` no portal | **OK** — portal servido localmente, todos os assets 200 |

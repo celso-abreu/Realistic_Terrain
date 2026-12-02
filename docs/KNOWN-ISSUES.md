@@ -77,6 +77,7 @@ in that tree — file, symbol and signature — not guessed:
 | `RegistrationContext::setting(mod_id, key) -> Result<Option<String>, …>` | `world/phase.rs:661`, kept-value reads |
 | `Hooks::setting_changed(&self, &mut dyn ClientHost, &mut SettingChangedEvent<'_>)` | `hooks/setting_changed.rs` (`owner = "mod_id"`) + the generator's own fixture, `api-gen/src/dispatch.rs:2069` |
 | `ClientHost::setting_f64` / `setting_bool` | `host/config.rs:209,219` |
+| `DensityFunction::{range, varies_with_y, sample, fill}` | `world/density_function.rs:26-75` |
 | `ServerHost::player_tell(PlayerRef, Text) -> Result<bool, TextFormError>` | `host/players.rs:652`, `text/mod.rs:220` |
 
 A slider moved on the mod's page is therefore applied **live**: the game keeps
@@ -144,7 +145,7 @@ the workflow deploys on every push to `main` without further changes.
 Nothing here has been loaded by the Horizon Launcher: this environment has no
 launcher, no game and no GPU. What was verified instead:
 
-- 21 unit tests over the engine and the settings path (hash determinism and avalanche, noise bounds,
+- 22 unit tests over the engine, the settings path and the density-fill contract (hash determinism and avalanche, noise bounds,
   ridged-multifractal range, domain-warp smoothness, C¹ monotone splines, the
   coastline crossing sea level, erosion → relief ordering, river suppression in
   deep ocean, channel excavation below sea level, Y bounds and reproducibility

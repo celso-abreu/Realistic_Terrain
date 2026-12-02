@@ -311,8 +311,25 @@ pub trait BiomeSource: Send + Sync + 'static {
 
 pub trait DensityFunction: Send + Sync + 'static {
     fn range(&self) -> [f32; 2];
-    fn varies_with_y(&self) -> bool;
+    fn varies_with_y(&self) -> bool {
+        true
+    }
     fn sample(&self, pos: [i32; 3], seed: i64) -> f32;
+    /// The pinned tree's own default: y fastest, then x, then z.
+    fn fill(&self, origin: [i32; 3], step: [i32; 3], count: [usize; 3], seed: i64, out: &mut [f32]) {
+        let at = |axis: usize, i: usize| {
+            origin[axis].wrapping_add((i as i32).wrapping_mul(step[axis]))
+        };
+        let mut index = 0;
+        for z in 0..count[2] {
+            for x in 0..count[0] {
+                for y in 0..count[1] {
+                    out[index] = self.sample([at(0, x), at(1, y), at(2, z)], seed);
+                    index += 1;
+                }
+            }
+        }
+    }
 }
 
 pub trait DensityFunctionType: Send + Sync + 'static {
