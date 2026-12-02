@@ -97,6 +97,16 @@ CHECKS: list[tuple[str, str, str]] = [
         "pub noise_settings: String,",
     ),
     (
+        "DensityFunction::fill (the node overrides it)",
+        "crates/horizon-mod-vocab/src/world/density_function.rs",
+        "fn fill(",
+    ),
+    (
+        "DensityFunction::varies_with_y (default true)",
+        "crates/horizon-mod-vocab/src/world/density_function.rs",
+        "fn varies_with_y(&self) -> bool {",
+    ),
+    (
         "typed setting reads",
         "crates/horizon-mod-vocab/src/host/config.rs",
         "fn setting_f64(&self, key: &str) -> Option<f64>;",

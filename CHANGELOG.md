@@ -39,13 +39,23 @@ All notable changes to **Realistic Terrain** follow [Semantic Versioning 2.0.0](
   phantoms use this value — and `noise_settings` names `minecraft:overworld`, which
   is where the surface/carvers/structures vanilla stages take their settings from.
 
+### Performance
+- **`realistic_terrain:tectonic_relief` fills a volume in one column per column.** The node
+  only depends on x and z (`varies_with_y` is false), but the trait's default `fill` calls
+  `sample` for every slot — and each sample is a full column synthesis (continental fBm, ridged
+  multifractal, domain warp, river network). A density graph is read per chunk, and again by far
+  terrain, structure heights, climate and aquifers, on the worldgen workers. `fill` is now
+  overridden: one value per column, repeated down every y of the API's buffer (y fastest, then
+  x, then z), every slot written. A new test checks `fill` against `sample` slot by slot, plus
+  finiteness and that every value stays inside the range the node reports.
+
 ### Notes
 - The dedicated-server config file (`Hooks::register_configs` /
   `config_loading`) is deliberately **not** wired yet: the listener's argument
   type does not appear in the pinned tree's generated sources, and a wrong guess
   breaks the mod build. Settings are client-side until then
   (`Options > Mods > Realistic Terrain`); see `docs/KNOWN-ISSUES.md` §2b.
-- `cargo test --lib` is 21 tests (7 of them cover the settings path: ranges,
+- `cargo test --lib` is 22 tests (7 of them cover the settings path: ranges,
   defaults, clamping, missing values, kept-value parsing, undeclared keys and
   parameter mapping).
 

@@ -208,9 +208,24 @@ impl BiomeSource for ContinentalBiomeSource {
 
 pub struct TectonicReliefDensityType;
 
-struct TectonicReliefNode {
+/// The decoded `realistic_terrain:tectonic_relief` node.
+///
+/// Crate-visible so `src/tests.rs` can check it against the trait's contract (`fill` must
+/// equal `sample` at every position, every value inside `range`).
+pub(crate) struct TectonicReliefNode {
     scale: f64,
     ridge_gain: f64,
+}
+
+impl TectonicReliefNode {
+    /// The node `decode` builds when the JSON leaves both options at their defaults.
+    #[cfg(test)]
+    pub(crate) fn with_defaults() -> Self {
+        Self {
+            scale: 1.0,
+            ridge_gain: 1.25,
+        }
+    }
 }
 
 impl DensityFunctionType for TectonicReliefDensityType {
@@ -237,6 +252,19 @@ impl DensityFunctionType for TectonicReliefDensityType {
     }
 }
 
+/// The node's value at one column.
+///
+/// The API requires a density value to be a pure function of the seed and the position on every
+/// thread, run and machine, never to panic and never to be NaN. This is exactly that: a pure
+/// function of the column sample, clamped into the range the trait reports.
+fn tectonic_value(seed: i64, x: i32, z: i32, scale: f64, ridge_gain: f64) -> f32 {
+    let mut params = current_params();
+    params.continent_wavelength *= scale;
+    params.relief_scale *= ridge_gain;
+    let col = sample_column_with_params(seed, x, z, params);
+    (((col.surface_y - SEA_LEVEL) as f32) / 128.0).clamp(-1.5, 1.5)
+}
+
 impl DensityFunction for TectonicReliefNode {
     fn range(&self) -> [f32; 2] {
         [-1.5, 1.5]
@@ -247,10 +275,40 @@ impl DensityFunction for TectonicReliefNode {
     }
 
     fn sample(&self, [x, _, z]: [i32; 3], seed: i64) -> f32 {
-        let mut params = current_params();
-        params.continent_wavelength *= self.scale;
-        params.relief_scale *= self.ridge_gain;
-        let col = sample_column_with_params(seed, x, z, params);
-        (((col.surface_y - SEA_LEVEL) as f32) / 128.0).clamp(-1.5, 1.5)
+        tectonic_value(seed, x, z, self.scale, self.ridge_gain)
+    }
+
+    /// The default asks [`sample`](Self::sample) for every slot of the volume, and each sample
+    /// costs a whole column sample (continental fBm, ridged multifractal, domain warp, river
+    /// network). A density graph is read per chunk — and by far terrain, structure heights,
+    /// climate and aquifers — so that adds up on the worldgen workers.
+    ///
+    /// The value never depends on y ([`varies_with_y`](Self::varies_with_y) is false), so one
+    /// column is computed and repeated down every y of the buffer: identical values, a fraction
+    /// of the work. The layout is the API's own — y fastest, then x, then z — and every slot is
+    /// written, as the trait requires.
+    fn fill(
+        &self,
+        origin: [i32; 3],
+        step: [i32; 3],
+        count: [usize; 3],
+        seed: i64,
+        out: &mut [f32],
+    ) {
+        debug_assert_eq!(
+            out.len(),
+            count[0] * count[1] * count[2],
+            "fill must write exactly count[0] * count[1] * count[2] slots"
+        );
+        let mut index = 0;
+        for z in 0..count[2] {
+            let wz = origin[2].wrapping_add((z as i32).wrapping_mul(step[2]));
+            for x in 0..count[0] {
+                let wx = origin[0].wrapping_add((x as i32).wrapping_mul(step[0]));
+                let value = tectonic_value(seed, wx, wz, self.scale, self.ridge_gain);
+                out[index..index + count[1]].fill(value);
+                index += count[1];
+            }
+        }
     }
 }

@@ -2,11 +2,12 @@
 
 use crate::biome_map::{PALETTE_BIOMES, classify_biome_index, sample_climate};
 use crate::constants::{SEA_LEVEL, WORLD_HEIGHT, WORLD_MIN_Y};
-use crate::generator::sample_column_with_params;
+use crate::generator::{TectonicReliefNode, sample_column_with_params};
 use crate::hydrology::{RiverSample, apply_river_carving, sample_river};
 use crate::noise::{domain_warp_2d, fbm_2d, gradient_noise_2d, hash2d, ridged_multifractal_2d};
 use crate::settings::TerrainParams;
 use crate::spline::{continental_base_elevation, erosion_relief_amplitude, eval_monotone_hermite};
+use mod_api::DensityFunction;
 
 #[test]
 fn splitmix_hash_is_deterministic_and_avalanched() {
@@ -212,5 +213,49 @@ fn terrain_params_change_the_shape() {
     assert!(
         tall_max > flat_max + 20,
         "relief_scale had no effect: {flat_max} vs {tall_max}"
+    );
+}
+
+#[test]
+fn density_fill_agrees_with_sample_on_every_slot() {
+    // The API's contract for `DensityFunction::fill`, and the reason this node overrides it:
+    // `fill` must produce what `sample` produces at each position, in the API's buffer layout
+    // (y fastest, then x, then z), must write every slot however dirty the buffer arrives, and
+    // every value must be finite and inside the range the node reports.
+    let node = TectonicReliefNode::with_defaults();
+    let origin = [1_037, -48, -2_113];
+    let step = [7, 11, 5];
+    let count = [3usize, 4, 2];
+    let seed = 2026;
+    let mut out = vec![f32::NAN; count[0] * count[1] * count[2]];
+    node.fill(origin, step, count, seed, &mut out);
+
+    let mut expected = Vec::with_capacity(out.len());
+    for z in 0..count[2] {
+        for x in 0..count[0] {
+            for y in 0..count[1] {
+                let at = [
+                    origin[0] + (x as i32) * step[0],
+                    origin[1] + (y as i32) * step[1],
+                    origin[2] + (z as i32) * step[2],
+                ];
+                expected.push(node.sample(at, seed));
+            }
+        }
+    }
+
+    assert_eq!(out, expected, "fill and sample disagree");
+    let [min, max] = node.range();
+    assert!(
+        out.iter().all(|value| value.is_finite()),
+        "a density value is not finite"
+    );
+    assert!(
+        out.iter().all(|value| *value >= min && *value <= max),
+        "a density value left the range the node reports"
+    );
+    assert!(
+        out.iter().all(|value| !value.is_nan()),
+        "a slot was left unwritten"
     );
 }
