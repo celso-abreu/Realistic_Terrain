@@ -49,6 +49,16 @@ All notable changes to **Realistic Terrain** follow [Semantic Versioning 2.0.0](
   x, then z), every slot written. A new test checks `fill` against `sample` slot by slot, plus
   finiteness and that every value stays inside the range the node reports.
 
+### CI
+- **The macOS leg of `fast-checks` runs on `macos-15-intel`.** `macos-latest` resolves to
+  GitHub's Apple-silicon pool, which since 2026-11-26 frequently never hands the job a runner
+  ("The job was not acquired by Runner of type hosted", cancelled after ~15 minutes with zero
+  steps, run red, badge red). `macos-15-intel` is GitHub's documented separate hosted Intel pool
+  and keeps acquiring runners. `timeout-minutes` does not cover queue time, so a different pool
+  is the lever. The check is now named from a `platform` matrix key (`Verify & Format (macos)`)
+  instead of the runner label, so the runner can change again without renaming the check — and
+  the job timeout went 15 → 25 minutes for real hangs.
+
 ### Notes
 - The dedicated-server config file (`Hooks::register_configs` /
   `config_loading`) is deliberately **not** wired yet: the listener's argument

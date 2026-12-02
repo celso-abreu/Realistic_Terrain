@@ -36,13 +36,28 @@ env:
 
 jobs:
   fast-checks:
-    name: Verify & Format (${{ matrix.os }})
+    # The check name comes from `platform`, the runner from `os`, so the runner can change without
+    # renaming the check (a renamed check silently drops out of any required-check rule).
+    name: Verify & Format (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - platform: ubuntu
+            os: ubuntu-latest
+          - platform: windows
+            os: windows-latest
+          # NOT `macos-latest`: it resolves to GitHub's Apple-silicon pool, which since
+          # 2026-11-26 often never hands the job a runner ("The job was not acquired by Runner
+          # of type hosted", cancelled after ~15 min with zero steps, so the run goes red and the
+          # badge with it). `macos-15-intel` is GitHub's documented separate hosted Intel pool and
+          # keeps getting runners. `timeout-minutes` does not cover queue time — no workflow
+          # setting can — so a different pool is the available lever. When GitHub retires the
+          # Intel images, move this row back to an arm64 label.
+          - platform: macos
+            os: macos-15-intel
     steps:
       - uses: actions/checkout@v6
 
