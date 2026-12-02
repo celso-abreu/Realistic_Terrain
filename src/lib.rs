@@ -14,14 +14,14 @@ mod tests;
 
 use crate::constants::{
     BIOME_SOURCE_FULL_ID, BIOME_SOURCE_ID, DENSITY_FN_ID, DIMENSION_ID, GENERATOR_FULL_ID,
-    GENERATOR_ID, OVERWORLD_REGION_ID, WORLD_HEIGHT, WORLD_MIN_Y,
+    GENERATOR_ID, OVERWORLD_REGION_ID, SEA_LEVEL, WORLD_HEIGHT, WORLD_MIN_Y,
 };
 use crate::generator::{
     ContinentalBiomeSource, RealisticChunkGenerator, TectonicReliefDensityType,
 };
 use mod_api::{
     BiomePoint, BiomeRegion, ClientHost, DimensionSettings, Hooks, PlayerLoggedInEvent, Registrar,
-    RegistrationContext, ServerHost, SettingRegistry, SettingValue, Text,
+    RegistrationContext, ServerHost, SettingChangedEvent, Text,
 };
 
 #[derive(Default)]
@@ -103,7 +103,10 @@ fn cordillera_overworld_region() -> BiomeRegion {
 
 #[mod_api::horizon_mod]
 impl Hooks for RealisticTerrainMod {
-    fn register(&self, registrar: &mut dyn Registrar, _ctx: &RegistrationContext) {
+    fn register(&self, registrar: &mut dyn Registrar, ctx: &RegistrationContext) {
+        // The values the player kept from an earlier session, before any chunk is generated.
+        settings::load_saved(ctx);
+
         let bedrock = registrar.block_key("minecraft:bedrock");
         let deepslate = registrar.block_key("minecraft:deepslate");
         let stone = registrar.block_key("minecraft:stone");
@@ -121,6 +124,10 @@ impl Hooks for RealisticTerrainMod {
         registrar.register_biome_source(BIOME_SOURCE_ID, ContinentalBiomeSource);
         registrar.register_density_function_type(DENSITY_FN_ID, TectonicReliefDensityType);
 
+        // `frontier` generates its own terrain, so the game cannot read a sea level from the
+        // noise settings: `sea_level` must be the one `src/generator.rs` fills water to
+        // (`SEA_LEVEL`), or mob spawning, rain and maps would disagree with the lakes and seas.
+        // Everything else (Overworld weather, skylight, beds, the day cycle) is the default.
         registrar.register_dimension(
             DIMENSION_ID,
             DimensionSettings {
@@ -128,34 +135,39 @@ impl Hooks for RealisticTerrainMod {
                 height: WORLD_HEIGHT,
                 logical_height: WORLD_HEIGHT,
                 generator: GENERATOR_FULL_ID.into(),
+                noise_settings: "minecraft:overworld".into(),
                 mod_biome_source: Some(BIOME_SOURCE_FULL_ID.into()),
+                sea_level: Some(SEA_LEVEL),
+                ..DimensionSettings::default()
             },
         );
 
         let _ = registrar.declare_biome_region(OVERWORLD_REGION_ID, cordillera_overworld_region());
+
+        // `Registrar` is the union of the area registrars (`pub trait Registrar: … + SettingsRegistrar`),
+        // so the settings declared here are the ones `Options > Mods` shows.
+        settings::register_settings(registrar);
     }
 
-    fn settings(&self, registry: &mut dyn SettingRegistry) {
-        settings::register_all(registry);
-    }
-
-    fn on_setting_changed(&self, _host: &mut dyn ClientHost, key: &str, value: SettingValue) {
-        settings::apply_setting(key, value);
+    /// A slider or toggle moved on this mod's page (`Options > Mods > Realistic Terrain`). The
+    /// player's choice is already kept, so the typed reads answer it and the atomics the
+    /// worldgen threads sample are updated on the spot — no restart, no reload:
+    /// `hooks/setting_changed.rs` declares `owner = "mod_id"`, so only this mod hears it.
+    fn setting_changed(&self, host: &mut dyn ClientHost, event: &mut SettingChangedEvent<'_>) {
+        settings::apply_live(host, event.key);
     }
 
     fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
         if !settings::log_summary_enabled() {
             return;
         }
-        if let Some(player) = host.player(event.player) {
-            let p = settings::current_params();
-            let msg = format!(
-                "[Realistic Terrain] Active (scale {:.0}m, relief {:.0}%, dimension `{}`)",
-                p.continent_wavelength,
-                p.relief_scale * 100.0,
-                GENERATOR_FULL_ID,
-            );
-            let _ = player.tell(host, Text::literal(msg));
-        }
+        let params = settings::current_params();
+        let line = format!(
+            "[Realistic Terrain] Active: continent {:.0} m, relief {:.0} %, dimension `{}`",
+            params.continent_wavelength,
+            params.relief_scale * 100.0,
+            GENERATOR_FULL_ID,
+        );
+        let _ = host.player_tell(event.player, Text::literal(line));
     }
 }

@@ -325,7 +325,10 @@ pub struct DimensionSettings {
     pub height: i32,
     pub logical_height: i32,
     pub generator: String,
+    pub noise_settings: String,
+    pub biome: String,
     pub mod_biome_source: Option<String>,
+    pub sea_level: Option<i32>,
 }
 
 #[derive(Clone, Debug)]
@@ -355,25 +358,43 @@ impl Text {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum SettingValue {
-    Float(f64),
-    Bool(bool),
+#[derive(Clone, Debug, PartialEq)]
+pub enum SettingKind {
+    Toggle { default: bool },
+    Choice { options: Vec<String>, default: usize },
+    Range { min: f64, max: f64, step: f64, default: f64 },
+    Color { default: u32 },
 }
 
-#[derive(Clone, Debug)]
-pub struct SliderSetting {
+/// `SettingSpec` (pinned SDK: `crates/horizon-mod-vocab/src/content/mod_settings.rs`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingSpec {
     pub key: String,
     pub label: String,
     pub tooltip: Option<String>,
-    pub min: f64,
-    pub max: f64,
-    pub step: f64,
-    pub default: f64,
+    pub kind: SettingKind,
 }
 
-impl SliderSetting {
-    pub fn new(
+impl SettingSpec {
+    fn new(key: impl Into<String>, label: impl Into<String>, kind: SettingKind) -> Self {
+        Self { key: key.into(), label: label.into(), tooltip: None, kind }
+    }
+
+    pub fn toggle(key: impl Into<String>, label: impl Into<String>, default: bool) -> Self {
+        Self::new(key, label, SettingKind::Toggle { default })
+    }
+
+    pub fn choice<S: Into<String>>(
+        key: impl Into<String>,
+        label: impl Into<String>,
+        options: impl IntoIterator<Item = S>,
+        default: usize,
+    ) -> Self {
+        let options = options.into_iter().map(Into::into).collect();
+        Self::new(key, label, SettingKind::Choice { options, default })
+    }
+
+    pub fn range(
         key: impl Into<String>,
         label: impl Into<String>,
         min: f64,
@@ -381,36 +402,38 @@ impl SliderSetting {
         step: f64,
         default: f64,
     ) -> Self {
-        Self {
-            key: key.into(),
-            label: label.into(),
-            tooltip: None,
-            min,
-            max,
-            step,
-            default,
-        }
+        Self::new(key, label, SettingKind::Range { min, max, step, default })
+    }
+
+    pub fn color(key: impl Into<String>, label: impl Into<String>, default: u32) -> Self {
+        Self::new(key, label, SettingKind::Color { default })
+    }
+
+    pub fn tooltip(mut self, tooltip: impl Into<String>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct ToggleSetting {
-    pub key: String,
-    pub label: String,
-    pub tooltip: Option<String>,
-    pub default: bool,
-}
-
-impl ToggleSetting {
-    pub fn new(key: impl Into<String>, label: impl Into<String>, default: bool) -> Self {
-        Self { key: key.into(), label: label.into(), tooltip: None, default }
-    }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SettingError {
+    InvalidKey(String),
+    Duplicate(String),
 }
 
 pub struct RegistrationContext;
 
-pub trait Registrar {
-    fn block_key(&self, id: &str) -> BlockKey;
+impl RegistrationContext {
+    /// A kept setting's text: `Ok(None)` when the mod never set it.
+    pub fn setting(&self, _mod_id: &str, _key: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+}
+
+/// The generated union (`crates/horizon-mod-api-gen/src/parts.rs`): one trait over every area
+/// registrar, so `&mut dyn Registrar` can call any of them.
+pub trait Registrar: SettingsRegistrar {
+    fn block_key(&mut self, id: &str) -> BlockKey;
     fn add_chunk_generator(&mut self, name: &str, generator: Arc<dyn ChunkGenerator>);
     fn add_biome_source(&mut self, name: &str, source: Arc<dyn BiomeSource>);
     fn add_density_function_type(&mut self, name: &str, ty: Arc<dyn DensityFunctionType>);
@@ -418,7 +441,7 @@ pub trait Registrar {
     fn declare_biome_region(&mut self, name: &str, region: BiomeRegion) -> Result<(), String>;
 }
 
-/// The authoring surface: an inherent impl on `dyn Registrar` in the SDK.
+/// The authoring surface: inherent impls on `dyn Registrar` in the SDK.
 impl dyn Registrar + '_ {
     pub fn register_chunk_generator<T: ChunkGenerator>(&mut self, name: &str, generator: T) {
         self.add_chunk_generator(name, Arc::new(generator));
@@ -437,39 +460,44 @@ impl dyn Registrar + '_ {
     }
 }
 
-pub trait SettingRegistry {
-    fn add_slider(&mut self, setting: SliderSetting) -> f64;
-    fn add_toggle(&mut self, setting: ToggleSetting) -> bool;
+/// Registrar operations for settings (pinned SDK: `parts/settings.rs`).
+pub trait SettingsRegistrar {
+    fn register_setting(&mut self, setting: SettingSpec) -> Result<(), SettingError>;
 }
 
 pub trait Host {}
 
-pub trait ClientHost: Host {}
-
-pub trait ServerHost: Host {
-    fn player(&mut self, id: u64) -> Option<Player>;
+/// `host/config.rs`: the client host's typed reads of its own settings.
+pub trait ClientHost: Host {
+    fn setting_bool(&self, key: &str) -> Option<bool>;
+    fn setting_f64(&self, key: &str) -> Option<f64>;
 }
 
-#[derive(Clone, Copy)]
-pub struct Player;
+/// `hooks/setting_changed.rs` + `dispatch.rs`: only the owning mod is told.
+pub struct SettingChangedEvent<'a> {
+    pub mod_id: &'a str,
+    pub key: &'a str,
+}
 
-impl Player {
-    pub fn tell(&self, host: &mut dyn ServerHost, text: Text) -> Result<(), String> {
-        let _ = (host, text);
-        Ok(())
-    }
+pub trait ServerHost: Host {
+    fn player_tell(&mut self, player: u128, line: Text) -> Result<bool, String>;
 }
 
 pub struct PlayerLoggedInEvent<'a> {
-    pub player: u64,
+    pub player: u128,
     _marker: std::marker::PhantomData<&'a ()>,
 }
 
 pub trait Hooks {
-    fn register(&self, registrar: &mut dyn Registrar, ctx: &RegistrationContext) {}
-    fn settings(&self, registry: &mut dyn SettingRegistry) {}
-    fn on_setting_changed(&self, host: &mut dyn ClientHost, key: &str, value: SettingValue) {}
-    fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {}
+    fn register(&self, registrar: &mut dyn Registrar, ctx: &RegistrationContext) {
+        let _ = (registrar, ctx);
+    }
+    fn setting_changed(&self, host: &mut dyn ClientHost, event: &mut SettingChangedEvent<'_>) {
+        let _ = (host, event);
+    }
+    fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
+        let _ = (host, event);
+    }
 }
 '''
 
