@@ -145,11 +145,51 @@ o `.hmod` sai assim que o build do SDK pinado estiver disponível.
 | Workflow | O que roda | Bloqueia o PR? |
 | --- | --- | --- |
 | `ci.yml` / `fast-checks` | `verify_assets.py`, `preview_terrain.py`, `build_pages.py`, `cargo fmt --check` (matriz Ubuntu/Windows/macOS) | Sim |
-| `ci.yml` / `engine-tests` | stub do SDK + `RUSTFLAGS=-D warnings cargo clippy` + `cargo test --lib` (11 testes) | Sim |
+| `ci.yml` / `engine-tests` | stub do SDK + `RUSTFLAGS=-D warnings cargo clippy` + `cargo test --lib` (20 testes) | Sim |
+| `ci.yml` / `api-parity` | `tools/sdk_parity.py` compara o stub com a árvore pinada (10 formas de API); pula com aviso enquanto o pin não for alcançável | Sim, quando o pin existir |
 | `ci.yml` / `sdk-pack` | `cargo install cargo-horizon-mod --rev <pin>` + `cargo horizon-mod build` + `check` | Só quando o build pinado existir (ver §3) |
 | `ci.yml` / `security-audit` | licenças/manifestos + varredura de artefatos e credenciais | Sim |
 | `release.yml` | tag `v*` → valida versão → empacota → publica `.hmod` + `.sha256` | — |
 | `pages.yml` | monta e confere `_site/` a partir de `docs/` e publica no GitHub Pages; se o Pages ainda não estiver habilitado no repositório, registra o aviso com o passo a passo em vez de falhar | — |
+
+### 1.6 Configurações reais da API (substitui o `SettingRegistry` inventado)
+
+A versão anterior de `src/settings.rs` usava uma API que **não existe** no build
+pinado (`SliderSetting`, `ToggleSetting`, `SettingRegistry::add_slider/add_toggle`,
+`Hooks::settings`/`on_setting_changed`). O módulo foi reescrito contra o que está
+de fato em `f1bb66f`:
+
+- `Hooks::register(&self, &mut dyn Registrar, &RegistrationContext)` declara as
+  opções com `SettingSpec::range(key, label, min, max, step, default)` e
+  `SettingSpec::toggle(key, label, default)`, ambos com `.tooltip(...)`, via
+  `Registrar::register_setting` — o `Registrar` do `mod_api` é a união dos
+  registradores de área (`parts/unions.rs.in` é preenchido com um supertrait por
+  família), então a mesma referência declara o mundo **e** as opções.
+- Os valores guardados voltam a ser lidos no início do registro com
+  `RegistrationContext::setting(mod_id, key) -> Result<Option<String>, _>` —
+  o único ponto em que o mod enxerga a escolha do jogador antes do primeiro
+  chunk. Chaves e rótulos seguem `config.realistic_terrain.<key>`.
+- O terreno continua sendo lido de `AtomicU32`/`AtomicBool` nas threads de
+  worldgen, sem host: `apply_range` é o **único** clamp, e `None` nunca reseta
+  um valor. Um `SettingSpec` recusado pela API é pulado, com o padrão afinado no
+  lugar (nada de pânico em jogo).
+- `player_logged_in` usa `ServerHost::player_tell(PlayerRef, Text::literal(..))`,
+  como em `host/players.rs:652` + `text/mod.rs:220`.
+
+**Não ligado ainda:** o arquivo de configuração de servidor dedicado
+(`Config { mod_id, kind: ConfigKind, file, default }` + `Hooks::register_configs`
+e `config_loading`/`config_reloading`). As formas foram lidas em
+`crates/horizon-mod-vocab/src/game.rs` e nos `native_hooks/mod_configs.rs`, mas o
+tipo de argumento do listener não aparece em nenhum gerador visível; arriscar a
+assinatura quebraria o build inteiro do mod. Enquanto isso, as opções de terreno
+são do cliente (`Options > Mods > Realistic Terrain`), e o servidor usa os
+padrões afinados. O passo a passo está em `docs/KNOWN-ISSUES.md` §2b.
+
+**Guarda-corpo novo:** `tools/sdk_parity.py` compara o stub com a árvore pinada
+(arquivo + declaração) e o job `api-parity` roda isso no CI assim que o pin for
+alcançável — a divergência aparece ali, não dentro do `cargo horizon-mod build`.
+
+---
 
 ---
 
@@ -163,7 +203,8 @@ o `.hmod` sai assim que o build do SDK pinado estiver disponível.
 | `python3 tools/preview_terrain.py --seed 2026 --size 384 --step 16 --stats` | **OK** — PNG 384×384 + estatísticas, ~21 s |
 | `rustfmt --check --edition 2024 src/*.rs` | **OK** — 9/9 sem diferenças |
 | `cargo clippy` (stub, `RUSTFLAGS=-D warnings`, `--all-targets`) | **OK** — 0 avisos |
-| `cargo test --lib` (stub) | **OK** — 14/14 testes passando |
+| `cargo test --lib` (stub) | **OK** — 20/20 testes passando |
+| `python3 tools/sdk_parity.py --pin <checkout f1bb66f> --strict` | **OK** — 10/10 formas de API conferidas |
 | `node --check docs/app.js` | **OK** |
 | Comparação Python × Rust do motor | **OK** — 8 amostras, mesma altura (`70,64,28,59,48,98,67,60`) |
 | `node --check docs/app.js` / `app.js` no portal | **OK** — portal servido localmente, todos os assets 200 |
@@ -188,15 +229,21 @@ Resumo:
    `v0.1.0` sai **sem binário** até alguém com acesso publicar o SDK/build.
    O CI detecta isso, avisa no *summary* e **não** falha por causa de um
    repositório de terceiros.
-2. **As assinaturas da API foram conferidas de forma indireta.** O código foi
-   compilado contra um *stub* construído a partir do SDK público upstream
-   (`sunrise-org/sunrise`, fork do Horizon, mesmo `mod_api`): `ChunkGenerator`,
-   `BiomeSource`, `Registrar::register_chunk_generator/register_biome_source/
-   register_dimension`, `ChunkAccess`, `VanillaStages`, `SliderSetting`/
-   `ToggleSetting`. **`DensityFunctionType`, `register_density_function_type` e
-   `declare_biome_region` não existem no upstream público atual** — só no build
-   pinado pela skill. Se a API mudou, esses três pontos são os primeiros a
-   ajustar.
+2. **A superfície da API foi conferida no próprio *pin*.** O código compila e
+   passa no Clippy contra `tools/sdk_stub.py`, um *stub* cujas formas foram
+   lidas arquivo por arquivo na árvore pinada
+   (`f1bb66f353cf67f2aa4665293fc75c8d91186fc7`): `Hooks::register(&self, &mut
+   dyn Registrar, &RegistrationContext)`, `ChunkGenerator`, `BiomeSource`,
+   `DensityFunctionType`, `declare_biome_region`, `DimensionSettings`
+   (não-exaustivo, `..Default::default()`), `Settings` reais
+   (`SettingSpec::range/toggle` + `Registrar::register_setting`,
+   `RegistrationContext::setting` para o valor guardado) e
+   `ServerHost::player_tell(PlayerRef, Text)`. O quadro item a item está em
+   `docs/KNOWN-ISSUES.md` §2.
+   **Ainda em aberto:** o arquivo de configuração para servidor dedicado
+   (`register_configs`/`config_loading`) não está ligado, porque o tipo exato do
+   evento não aparece nos geradores visíveis; as opções de terreno hoje são do
+   cliente (`Options > Mods > Realistic Terrain`).
 3. **Publicação do GitHub Pages precisa ser habilitada no repositório**
    (Settings → Pages → Source: *GitHub Actions*). O token do workflow **não**
    tem permissão para criar o site (`403 Resource not accessible by

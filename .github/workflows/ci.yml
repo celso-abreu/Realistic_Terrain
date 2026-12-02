@@ -6,6 +6,8 @@ name: CI
 # 2. `engine-tests`: does the procedural engine compile and pass its unit tests
 #    with the mod's own lint level (`-D warnings`)? This runs against a stub of the
 #    mod API, so it needs neither the pinned SDK nor network access.
+#    `api-parity` then diffs that stub with the pinned SDK itself (tools/sdk_parity.py)
+#    so a shape the stub gets wrong fails here, not inside `cargo horizon-mod build`.
 # 3. `sdk-pack`: with the pinned SDK, does `cargo horizon-mod` pack and check
 #    `realistic_terrain.hmod`? This is the authoritative build. It only turns the
 #    run red once the pinned SDK build is fetchable; until then it reports a
@@ -97,6 +99,47 @@ jobs:
         env:
           RUSTFLAGS: -D warnings
         run: cargo test --lib -p mod-realistic_terrain
+
+  api-parity:
+    name: Stub vs Pinned API Parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Is the pinned Horizon build fetchable?
+        id: sdk
+        run: |
+          set -euo pipefail
+          if git ls-remote "$HORIZON_SDK_REPO" | grep -qi "$HORIZON_SDK_COMMIT"; then
+            echo "reachable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "reachable=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### API parity skipped"
+              echo
+              echo "The pinned SDK build is not fetchable, so there is nothing to diff \`tools/sdk_stub.py\` against."
+              echo "\`\`docs/KNOWN-ISSUES.md\`\` §1 has the steps once it is published."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Fetch the pinned SDK (blobless, one commit)
+        if: steps.sdk.outputs.reachable == 'true'
+        run: |
+          git init --quiet "$RUNNER_TEMP/horizon-pin"
+          git -C "$RUNNER_TEMP/horizon-pin" remote add origin "$HORIZON_SDK_REPO"
+          git -C "$RUNNER_TEMP/horizon-pin" -c extensions.partialClone=origin \
+            fetch --depth 1 --filter=blob:none origin "$HORIZON_SDK_COMMIT"
+          git -C "$RUNNER_TEMP/horizon-pin" checkout --quiet --detach FETCH_HEAD
+
+      - name: Diff the stub against the pin
+        if: steps.sdk.outputs.reachable == 'true'
+        run: python3 tools/sdk_parity.py --pin "$RUNNER_TEMP/horizon-pin" --strict
 
   sdk-pack:
     name: Horizon SDK Pack & Registry Check

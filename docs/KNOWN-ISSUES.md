@@ -57,30 +57,48 @@ needed.
 
 ---
 
-## 2. Three API items are only covered by the pinned build
+## 2. The API surface is verified against a stub mirrored from the pin
 
-The engine was compiled against a stub of `mod_api` whose shapes were taken from
-the public upstream (`sunrise-org/sunrise`, the public fork of Horizon with the
-same `mod_api` crate, `crates/sunrise-mod-vocab`). These are confirmed by that
-source:
+The engine was compiled and linted against `tools/sdk_stub.py`, a stub of
+`mod_api` whose shapes were read directly from the pinned tree
+(`f1bb66f353cf67f2aa4665293fc75c8d91186fc7`). Every item `src/` uses was checked
+in that tree — file, symbol and signature — not guessed:
 
-| Item used in `src/` | Upstream shape |
+| Used in `src/` | Source in the pinned tree |
 | --- | --- |
-| `ChunkGenerator::build_terrain(&self, &mut dyn ChunkAccess)` | confirmed (`world/chunk_generator.rs`) |
-| `ChunkGenerator::vanilla_stages`, `VanillaStages { surface, carvers, structures, features }` | confirmed |
-| `ChunkAccess::{seed, pos, min_y, height, state, set_block}` | confirmed |
-| `BiomeSource::{possible_biomes, noise_biome([i32; 3], i64) -> u16}` | confirmed |
-| `Registrar::register_chunk_generator` / `register_biome_source` (inherent on `dyn Registrar`, generic over the implementor) | confirmed |
-| `Registrar::register_dimension(name, DimensionSettings)` | confirmed |
-| `SliderSetting`, `ToggleSetting`, `SettingRegistry::{add_slider, add_toggle}` | **stub-only shape** |
-| `DensityFunctionType` + `register_density_function_type` | **not in the public upstream yet** (it is tracked upstream as “native mods register their own density function types”) |
-| `Registrar::declare_biome_region` + `BiomeRegion`/`BiomePoint` | **not in the public upstream yet** |
+| `#[mod_api::horizon_mod] impl Hooks` at the crate root | `docs/modding/src/start/writing-hooks.md` |
+| `Hooks::register(&self, &mut dyn Registrar, &RegistrationContext)` | generated hook surface (`native_hooks/`) |
+| `Hooks::player_logged_in(&self, &mut dyn ServerHost, &mut PlayerLoggedInEvent<'_>)` | `docs/modding/src/how-to/world/delayed-tasks.md` |
+| `ChunkGenerator`, `BiomeSource`, `DensityFunctionType` + `register_*` | `crates/horizon-mod-vocab/src/parts/` |
+| `Registrar::declare_biome_region` / `BiomeRegion` | `parts/biome_region.rs` |
+| `DimensionSettings` (`..Default::default()`, the struct is non-exhaustive) | `parts/dimension.rs` |
+| `Registrar::block_key(&mut self, &str) -> BlockKey` | `parts/blocks.rs:133` |
+| `SettingSpec::{range, toggle}(…).tooltip(…)` + `SettingsRegistrar::register_setting` | `crates/horizon-mod-vocab/src/content/mod_settings.rs` |
+| `RegistrationContext::setting(mod_id, key) -> Result<Option<String>, …>` | same file, kept-value reads |
+| `ServerHost::player_tell(PlayerRef, Text) -> Result<bool, TextFormError>` | `host/players.rs:652`, `text/mod.rs:220` |
 
-If the pinned SDK disagrees, the first places to adjust are
-`src/generator.rs` (`TectonicReliefDensityType`) and `src/lib.rs`
-(`cordillera_overworld_region`, `DimensionSettings`, the settings registry).
-`python3 tools/verify_assets.py` keeps the rest of the package consistent while
-you do it.
+Two consequences worth recording:
+
+- **Settings are client-side.** A dedicated server has no settings to read, and
+  the mod has no config file yet (`Hooks::register_configs` +
+  `config_loading`/`config_reloading`) — so a server owner cannot retune the
+  terrain, only players can. Adding the `[terrain]` file is issue 2b below.
+- **A refused setting never blocks worldgen.** `register_settings` skips a spec
+  the API rejects and the tuned default stays; the terrain code never reads the
+  host.
+
+### 2b. Terrain config file for dedicated servers (open)
+
+`Config { mod_id, kind: ConfigKind, file, default }` and
+`Hooks::config_loading(&ConfigFile)` / `config_reloading` exist in the pin and
+were read, but their listener argument types are not generated in the visible
+sources, so they are **not** wired yet. A wrong signature would break the whole
+mod build; the settings path above is what the pinned docs spell out.
+
+The port stays small: `Config::new(MOD_ID, &ConfigKind::Common, DEFAULT)`
+pushed from `register_configs`, parsed by the same line parser that clamps
+`apply_range`, so both sources share one clamp. Until then,
+`docs/KNOWN-ISSUES.md` says so in the README too.
 
 ---
 
@@ -119,12 +137,14 @@ the workflow deploys on every push to `main` without further changes.
 Nothing here has been loaded by the Horizon Launcher: this environment has no
 launcher, no game and no GPU. What was verified instead:
 
-- 14 unit tests over the engine (hash determinism and avalanche, noise bounds,
+- 20 unit tests over the engine and the settings path (hash determinism and avalanche, noise bounds,
   ridged-multifractal range, domain-warp smoothness, C¹ monotone splines, the
   coastline crossing sea level, erosion → relief ordering, river suppression in
   deep ocean, channel excavation below sea level, Y bounds and reproducibility
   of column sampling, biome index validity, the height distribution reaching the
-  alpine band, rivers staying inland, and `relief_scale` actually changing shape);
+  alpine band, rivers staying inland, `relief_scale` actually changing shape, and
+  every settings key clamping to its declared range while a missing value keeps
+  the current one);
 - a seed-exact offline render (`tools/preview_terrain.py`), checked against the
   Rust engine sample for sample;
 - a clean `cargo clippy` at the mod's own lint level (`-D warnings`).

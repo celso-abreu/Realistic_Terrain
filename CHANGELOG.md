@@ -4,6 +4,38 @@ All notable changes to **Realistic Terrain** follow [Semantic Versioning 2.0.0](
 
 ---
 
+## `Unreleased`
+
+### Fixes
+- **Settings now use the API the pinned build actually has.** The previous
+  `README`/`src/settings.rs` pair described `SliderSetting`, `ToggleSetting`,
+  `SettingRegistry::add_slider/add_toggle` and `Hooks::settings` /
+  `on_setting_changed`; none of those exist in `f1bb66f`. The module declares the
+  five range sliders and the summary toggle with
+  `SettingSpec::range/toggle(…).tooltip(…)` through
+  `Registrar::register_setting` (the `Registrar` union trait a hook receives), and
+  reads the values the player kept from the previous session with
+  `RegistrationContext::setting(mod_id, key)` at the start of `register`, before
+  the first chunk. The worker-thread reads stay lock-free (`AtomicU32` /
+  `AtomicBool`) and `apply_range` is the one clamp.
+- **`player_logged_in` reports through the real chat API** —
+  `ServerHost::player_tell(PlayerRef, Text::literal(..))` — instead of a `Player`
+  shim.
+- **`tools/sdk_parity.py` (new) + `api-parity` CI job:** the stub is now diffed
+  against the pinned tree (10 API shapes, file + declaration) whenever the pin is
+  reachable, so a shape the stub gets wrong fails a named job instead of the whole
+  `.hmod` build.
+
+### Notes
+- The dedicated-server config file (`Hooks::register_configs` /
+  `config_loading`) is deliberately **not** wired yet: the listener's argument
+  type does not appear in the pinned tree's generated sources, and a wrong guess
+  breaks the mod build. Settings are client-side until then
+  (`Options > Mods > Realistic Terrain`); see `docs/KNOWN-ISSUES.md` §2b.
+- `cargo test --lib` is 20 tests (6 of them cover the settings path: ranges,
+  defaults, clamping, missing values, kept-value parsing, parameter mapping).
+
+
 ## `v0.1.0` — Initial Native Worldgen Engine (2026-11-22)
 
 ### Features

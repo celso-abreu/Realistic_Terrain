@@ -5,7 +5,7 @@
 Inspired by Java Edition realistic worldgen mods (*Tectonic*, *Terralith*, *TerraForged*), **Realistic Terrain** uses Horizon's **Native Route (`[native]`)** so terrain synthesis runs directly as compiled machine code across all CPU worker threads (`Send + Sync`, zero Wasm boundary overhead).
 
 > **Build status.** The source in `src/` is complete, formatted, lint-clean and
-> unit-tested (`cargo test --lib`, 11 tests). Packing the `.hmod` needs the
+> unit-tested (`cargo test --lib`, 20 tests). Packing the `.hmod` needs the
 > Horizon build pinned in `[native]` (`f1bb66f`), which is **not publicly
 > fetchable right now**; until it is, `CI` skips (and reports) the pack step and
 > `Release` refuses to publish an artifact-less release. Everything else — the
@@ -23,8 +23,8 @@ Inspired by Java Edition realistic worldgen mods (*Tectonic*, *Terralith*, *Terr
    - Callable from any `data/*/worldgen/density_function/*.json` file (see `data/realistic_terrain/worldgen/density_function/tectonic_continents.json`) to inject domain-warped tectonic plates and ridged mountain chains into vanilla's noise router.
 3. **Full Native Chunk Generator & Biome Source (`realistic_terrain:frontier` + `realistic_terrain:continental_biomes`):**
    - Powers the custom **`realistic_terrain:frontier`** dimension (`Y = -64..320`) using C¹ monotone cubic Hermite splines, domain-warped fBm continents, ridged multifractal peaks, carved riverbeds below `Y = 63`, and full `VanillaStages` (`surface`, `carvers`, `structures`, `features`).
-4. **In-Game Mod Settings (`Options > Mods > Realistic Terrain > Config`):**
-   - Configure **Continental Scale**, **Mountain Relief**, **Ridge Sharpness**, **River Width**, **Valley Carving**, and **Join Summary Toast/Log**.
+4. **In-Game Mod Settings (`Options > Mods > Realistic Terrain`):**
+   - Configure **Continental Scale**, **Mountain Relief**, **Ridge Sharpness**, **River Width**, **Valley Carving**, and the **join summary** chat line, through the SDK's real `SettingSpec` range/toggle API. Values are per client and persist across sessions; a dedicated server keeps the tuned defaults (the server-side config file is item 2b in `docs/KNOWN-ISSUES.md`).
 
 ---
 
@@ -84,7 +84,7 @@ src/
   hydrology.rs              # Continuous meandering river channels, bank blending & fjord transitions
   biome_map.rs              # 14-biome climate & elevation classifier for 4x4x4 quart cells
   generator.rs              # Stateless Send+Sync ChunkGenerator, BiomeSource & DensityFunctionType
-  settings.rs               # Mod Config registry & atomic runtime terrain parameters
+  settings.rs               # `Options > Mods` settings (`SettingSpec`) kept in atomics for worker threads
   tests.rs                  # Deterministic math, spline C1 continuity, hydrology & chunk invariants
 data/realistic_terrain/
   worldgen/density_function/tectonic_continents.json
@@ -96,6 +96,7 @@ tools/
   preview_terrain.py        # Seed-exact port of the engine's sampling; shaded hypsometric PNG + --stats
   build_pages.py            # Static GitHub Pages portal builder (`docs/` -> `_site/`)
   sdk_stub.py               # Writes a stub mod-API workspace so `cargo test`/`clippy` run without the SDK
+  sdk_parity.py             # Diffs that stub against a checkout of the pinned SDK (10 shapes)
 docs/                       # Bilingual (PT-BR / EN) download portal + maintainer notes
   assets/preview_seed_2026.png # Seed 2026 terrain map, rendered by preview_terrain.py
   KNOWN-ISSUES.md           # What still blocks a shippable `.hmod`, and the fix for each item

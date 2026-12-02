@@ -20,8 +20,8 @@ use crate::generator::{
     ContinentalBiomeSource, RealisticChunkGenerator, TectonicReliefDensityType,
 };
 use mod_api::{
-    BiomePoint, BiomeRegion, ClientHost, DimensionSettings, Hooks, PlayerLoggedInEvent, Registrar,
-    RegistrationContext, ServerHost, SettingRegistry, SettingValue, Text,
+    BiomePoint, BiomeRegion, DimensionSettings, Hooks, PlayerLoggedInEvent, Registrar,
+    RegistrationContext, ServerHost, Text,
 };
 
 #[derive(Default)]
@@ -103,7 +103,10 @@ fn cordillera_overworld_region() -> BiomeRegion {
 
 #[mod_api::horizon_mod]
 impl Hooks for RealisticTerrainMod {
-    fn register(&self, registrar: &mut dyn Registrar, _ctx: &RegistrationContext) {
+    fn register(&self, registrar: &mut dyn Registrar, ctx: &RegistrationContext) {
+        // The values the player kept from an earlier session, before any chunk is generated.
+        settings::load_saved(ctx);
+
         let bedrock = registrar.block_key("minecraft:bedrock");
         let deepslate = registrar.block_key("minecraft:deepslate");
         let stone = registrar.block_key("minecraft:stone");
@@ -129,33 +132,28 @@ impl Hooks for RealisticTerrainMod {
                 logical_height: WORLD_HEIGHT,
                 generator: GENERATOR_FULL_ID.into(),
                 mod_biome_source: Some(BIOME_SOURCE_FULL_ID.into()),
+                ..DimensionSettings::default()
             },
         );
 
         let _ = registrar.declare_biome_region(OVERWORLD_REGION_ID, cordillera_overworld_region());
-    }
 
-    fn settings(&self, registry: &mut dyn SettingRegistry) {
-        settings::register_all(registry);
-    }
-
-    fn on_setting_changed(&self, _host: &mut dyn ClientHost, key: &str, value: SettingValue) {
-        settings::apply_setting(key, value);
+        // `Registrar` is the union of the area registrars (`pub trait Registrar: … + SettingsRegistrar`),
+        // so the settings declared here are the ones `Options > Mods` shows.
+        settings::register_settings(registrar);
     }
 
     fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
         if !settings::log_summary_enabled() {
             return;
         }
-        if let Some(player) = host.player(event.player) {
-            let p = settings::current_params();
-            let msg = format!(
-                "[Realistic Terrain] Active (scale {:.0}m, relief {:.0}%, dimension `{}`)",
-                p.continent_wavelength,
-                p.relief_scale * 100.0,
-                GENERATOR_FULL_ID,
-            );
-            let _ = player.tell(host, Text::literal(msg));
-        }
+        let params = settings::current_params();
+        let line = format!(
+            "[Realistic Terrain] Active: continent {:.0} m, relief {:.0} %, dimension `{}`",
+            params.continent_wavelength,
+            params.relief_scale * 100.0,
+            GENERATOR_FULL_ID,
+        );
+        let _ = host.player_tell(event.player, Text::literal(line));
     }
 }
