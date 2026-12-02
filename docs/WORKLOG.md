@@ -144,7 +144,7 @@ o `.hmod` sai assim que o build do SDK pinado estiver disponível.
 
 | Workflow | O que roda | Bloqueia o PR? |
 | --- | --- | --- |
-| `ci.yml` / `fast-checks` | `verify_assets.py`, `preview_terrain.py`, `build_pages.py`, `cargo fmt --check` (matriz Ubuntu/Windows/macOS) | Sim |
+| `ci.yml` / `fast-checks` | `verify_assets.py`, `preview_terrain.py`, `build_pages.py`, `cargo fmt --check` (matriz Ubuntu / Windows / **macOS em `macos-15-intel`**, ver nota abaixo) | Sim |
 | `ci.yml` / `engine-tests` | stub do SDK + `RUSTFLAGS=-D warnings cargo clippy` + `cargo test --lib` (20 testes) | Sim |
 | `ci.yml` / `api-parity` | `tools/sdk_parity.py` compara o stub com a árvore pinada (15 formas de API); pula com aviso enquanto o pin não for alcançável | Sim, quando o pin existir |
 | `ci.yml` / `sdk-pack` | `cargo install cargo-horizon-mod --rev <pin>` + `cargo horizon-mod build` + `check` | Só quando o build pinado existir (ver §3) |
@@ -217,6 +217,25 @@ finitude e o `range()` declarado.
 alcançável — a divergência aparece ali, não dentro do `cargo horizon-mod build`.
 
 ---
+
+### 1.7 Runner macOS: `macos-15-intel` em vez de `macos-latest`
+
+A partir de 2026-11-26 a infraestrutura do GitHub passou a falhar jobs de macOS **arm64**
+(`macos-latest`) por falta de capacidade: o job fica na fila e é cancelado após ~15 min com
+*"The job was not acquired by Runner of type hosted even after multiple attempts"* e **zero
+steps** — a run inteira fica vermelha e o *badge* também, sem nada de errado no código. Foi o
+que aconteceu com `main` em `69deb94` e `f521345` (este último já com o PR #5 mesclado).
+
+`macos-15-intel` é um pool *hosted* separado (imagem Intel, documentada pelo GitHub) que
+continua recebendo runner. Duas mudanças em `ci.yml`:
+
+1. o runner do macOS virou `macos-15-intel`;
+2. o **nome do check** passou a vir de uma chave `platform` da matriz
+   (`Verify & Format (macos)`), não do rótulo do runner — assim o mesmo pode ser trocado de novo
+   (por exemplo quando o GitHub aposentar as imagens Intel, previsto para agosto de 2027) sem
+   renomear o check e sem quebrar regra de check obrigatório.
+
+`timeout-minutes` do job foi de 15 para 25: ele **não** cobre tempo de fila, só execução.
 
 ---
 

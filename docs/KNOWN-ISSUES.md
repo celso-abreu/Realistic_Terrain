@@ -169,6 +169,15 @@ Expected behaviour once built, from `src/` and the README:
 
 ## 5. Non-blocking notes
 
+- **The macOS CI leg is pinned to `macos-15-intel`.** GitHub's Apple-silicon pool
+  (`macos-latest`) has been short on capacity since 2026-11-26 and cancels hosted
+  macOS arm64 jobs before they start ("not acquired by Runner of type hosted",
+  zero steps, ~15 minutes), which turns a run red for no code reason. The Intel
+  pool is separate and still assigns runners. No workflow setting can bound
+  queue time; if Intel capacity also dries up, the fix is another pool, not a
+  retry — and when GitHub retires the Intel images (announced for August 2027)
+  the row moves back to an arm64 label. The check name comes from the matrix's
+  `platform` key exactly so that move needs no other change.
 - **`--sync-docs` is for maintainers.** `tools/build_pages.py --sync-docs`
   rewrites `docs/build-info.json`; CI uses `--out _site` and never commits.
 - **`tools/sdk_stub.py` is not the SDK.** It is a shape-compatible stub for
