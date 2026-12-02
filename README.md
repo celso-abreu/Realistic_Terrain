@@ -50,6 +50,10 @@ python3 tools/sdk_stub.py
 cargo clippy --manifest-path target/sdk-stub/Cargo.toml --workspace --all-targets
 cargo test --manifest-path target/sdk-stub/Cargo.toml --lib
 
+# 2c. With a checkout of the pinned build at hand, diff that stub against it
+#     (11 API shapes; the `api-parity` CI job runs this whenever the pin is reachable)
+python3 tools/sdk_parity.py --pin /path/to/horizon-checkout --strict
+
 # 3. Fetch .horizon/sdk/, scan API uses.json & pack target/horizon-mod/realistic_terrain.hmod
 cargo horizon-mod build
 cargo horizon-mod check target/horizon-mod/realistic_terrain.hmod
