@@ -74,8 +74,15 @@ in that tree — file, symbol and signature — not guessed:
 | `DimensionSettings` (`..Default::default()`, the struct is non-exhaustive) | `parts/dimension.rs` |
 | `Registrar::block_key(&mut self, &str) -> BlockKey` | `parts/blocks.rs:133` |
 | `SettingSpec::{range, toggle}(…).tooltip(…)` + `SettingsRegistrar::register_setting` | `crates/horizon-mod-vocab/src/content/mod_settings.rs` |
-| `RegistrationContext::setting(mod_id, key) -> Result<Option<String>, …>` | same file, kept-value reads |
+| `RegistrationContext::setting(mod_id, key) -> Result<Option<String>, …>` | `world/phase.rs:661`, kept-value reads |
+| `Hooks::setting_changed(&self, &mut dyn ClientHost, &mut SettingChangedEvent<'_>)` | `hooks/setting_changed.rs` (`owner = "mod_id"`) + the generator's own fixture, `api-gen/src/dispatch.rs:2069` |
+| `ClientHost::setting_f64` / `setting_bool` | `host/config.rs:209,219` |
 | `ServerHost::player_tell(PlayerRef, Text) -> Result<bool, TextFormError>` | `host/players.rs:652`, `text/mod.rs:220` |
+
+A slider moved on the mod's page is therefore applied **live**: the game keeps
+the value, `setting_changed` fires for this mod only, and `apply_live` copies the
+typed read into the atomics the worker threads sample — the next chunk uses the
+new value, no restart.
 
 Two consequences worth recording:
 
@@ -137,7 +144,7 @@ the workflow deploys on every push to `main` without further changes.
 Nothing here has been loaded by the Horizon Launcher: this environment has no
 launcher, no game and no GPU. What was verified instead:
 
-- 20 unit tests over the engine and the settings path (hash determinism and avalanche, noise bounds,
+- 21 unit tests over the engine and the settings path (hash determinism and avalanche, noise bounds,
   ridged-multifractal range, domain-warp smoothness, C¹ monotone splines, the
   coastline crossing sea level, erosion → relief ordering, river suppression in
   deep ocean, channel excavation below sea level, Y bounds and reproducibility

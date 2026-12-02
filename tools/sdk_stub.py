@@ -465,7 +465,17 @@ pub trait SettingsRegistrar {
 
 pub trait Host {}
 
-pub trait ClientHost: Host {}
+/// `host/config.rs`: the client host's typed reads of its own settings.
+pub trait ClientHost: Host {
+    fn setting_bool(&self, key: &str) -> Option<bool>;
+    fn setting_f64(&self, key: &str) -> Option<f64>;
+}
+
+/// `hooks/setting_changed.rs` + `dispatch.rs`: only the owning mod is told.
+pub struct SettingChangedEvent<'a> {
+    pub mod_id: &'a str,
+    pub key: &'a str,
+}
 
 pub trait ServerHost: Host {
     fn player_tell(&mut self, player: u128, line: Text) -> Result<bool, String>;
@@ -479,6 +489,9 @@ pub struct PlayerLoggedInEvent<'a> {
 pub trait Hooks {
     fn register(&self, registrar: &mut dyn Registrar, ctx: &RegistrationContext) {
         let _ = (registrar, ctx);
+    }
+    fn setting_changed(&self, host: &mut dyn ClientHost, event: &mut SettingChangedEvent<'_>) {
+        let _ = (host, event);
     }
     fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
         let _ = (host, event);

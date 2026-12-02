@@ -20,8 +20,8 @@ use crate::generator::{
     ContinentalBiomeSource, RealisticChunkGenerator, TectonicReliefDensityType,
 };
 use mod_api::{
-    BiomePoint, BiomeRegion, DimensionSettings, Hooks, PlayerLoggedInEvent, Registrar,
-    RegistrationContext, ServerHost, Text,
+    BiomePoint, BiomeRegion, ClientHost, DimensionSettings, Hooks, PlayerLoggedInEvent, Registrar,
+    RegistrationContext, ServerHost, SettingChangedEvent, Text,
 };
 
 #[derive(Default)]
@@ -141,6 +141,14 @@ impl Hooks for RealisticTerrainMod {
         // `Registrar` is the union of the area registrars (`pub trait Registrar: … + SettingsRegistrar`),
         // so the settings declared here are the ones `Options > Mods` shows.
         settings::register_settings(registrar);
+    }
+
+    /// A slider or toggle moved on this mod's page (`Options > Mods > Realistic Terrain`). The
+    /// player's choice is already kept, so the typed reads answer it and the atomics the
+    /// worldgen threads sample are updated on the spot — no restart, no reload:
+    /// `hooks/setting_changed.rs` declares `owner = "mod_id"`, so only this mod hears it.
+    fn setting_changed(&self, host: &mut dyn ClientHost, event: &mut SettingChangedEvent<'_>) {
+        settings::apply_live(host, event.key);
     }
 
     fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {

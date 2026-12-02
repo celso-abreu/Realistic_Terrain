@@ -15,6 +15,10 @@ Point `--pin` at any checkout of the pinned build (`f1bb66f353cf…`). CI clones
 it when it is reachable and runs this script; it does not run when the pin is
 not reachable (see `docs/KNOWN-ISSUES.md` §1).
 
+`Hooks::register_configs` / `config_loading` are deliberately **not** checked
+here yet: the stub does not model them, so this script has nothing to diff
+against (see `docs/KNOWN-ISSUES.md` §2b).
+
 Each entry is (label, path in the pinned tree, needle that must appear there).
 The needles are the exact declarations the mod compiles against, so a rename or
 a signature change upstream turns into a red line here before it turns into a
@@ -78,9 +82,14 @@ CHECKS: list[tuple[str, str, str]] = [
         "pub trait Registrar {}",
     ),
     (
-        "config API (not wired yet, kept visible)",
-        "crates/horizon-mod-vocab/src/game.rs",
-        "ConfigFile",
+        "setting_changed hook (owner-routed to the mod)",
+        "crates/horizon-mod-vocab/src/hooks/setting_changed.rs",
+        "owner = \"mod_id\"",
+    ),
+    (
+        "typed setting reads",
+        "crates/horizon-mod-vocab/src/host/config.rs",
+        "fn setting_f64(&self, key: &str) -> Option<f64>;",
     ),
 ]
 

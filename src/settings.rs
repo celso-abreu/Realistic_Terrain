@@ -19,7 +19,7 @@ use crate::constants::{
     DEFAULT_CONTINENT_WAVELENGTH, DEFAULT_EROSE_STRENGTH, DEFAULT_RELIEF_SCALE,
     DEFAULT_RIDGE_SHARPNESS, DEFAULT_RIVER_WIDTH, MOD_ID,
 };
-use mod_api::{Registrar, RegistrationContext, SettingSpec};
+use mod_api::{ClientHost, Registrar, RegistrationContext, SettingSpec};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 pub const KEY_CONTINENT_SCALE: &str = "continent_scale";
@@ -147,6 +147,21 @@ pub fn load_saved(ctx: &RegistrationContext) {
     apply_toggle(kept.as_deref().and_then(parse_bool));
 }
 
+/// Applies the value a player just picked on the mod's page, while a world is running, so a
+/// slider takes effect on the next chunk without a restart.
+///
+/// `Hooks::setting_changed` is told only of this mod's own settings
+/// (`hooks/setting_changed.rs`: `owner = "mod_id"`), and the value is kept before the hook runs,
+/// so the typed client reads answer it. A key this mod did not declare reads as `None` and
+/// changes nothing; a read on a side or phase that cannot answer it does the same.
+pub fn apply_live(host: &dyn ClientHost, key: &str) {
+    if key == KEY_LOG_WORLDGEN_SUMMARY {
+        apply_toggle(host.setting_bool(key));
+    } else {
+        apply_range(key, host.setting_f64(key));
+    }
+}
+
 /// Writes one range setting into its atomic, clamped to the declared range. `None` (a key this
 /// mod does not declare, or a value the game does not have) leaves the current value alone
 /// instead of resetting it.
@@ -266,6 +281,17 @@ mod tests {
         apply_range(KEY_CONTINENT_SCALE, "180".parse::<f64>().ok());
         assert_eq!(CONTINENT_SCALE_PCT.load(Ordering::Relaxed), 180);
         apply_range(KEY_CONTINENT_SCALE, Some(100.0));
+    }
+
+    #[test]
+    fn an_undeclared_key_never_moves_a_value() {
+        // `apply_live` hands the host's answer straight to `apply_range`; this is that path
+        // with the answer a key that is not a setting gives (`None`).
+        apply_range(KEY_VALLEY_CARVING, Some(140.0));
+        apply_range("ridge_sharpness_typo", Some(10.0));
+        apply_toggle(None);
+        assert_eq!(VALLEY_CARVING_PCT.load(Ordering::Relaxed), 140);
+        apply_range(KEY_VALLEY_CARVING, Some(100.0));
     }
 
     #[test]

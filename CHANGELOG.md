@@ -26,14 +26,22 @@ All notable changes to **Realistic Terrain** follow [Semantic Versioning 2.0.0](
   reachable, so a shape the stub gets wrong fails a named job instead of the whole
   `.hmod` build.
 
+### Features
+- **Settings apply live.** `setting_changed` is subscribed (client side, routed by
+  `owner = "mod_id"`) and copies the opened value into the atomics the worldgen
+  threads sample, so moving a slider takes effect on the next chunk instead of
+  after a restart. The handler's signature is the one the pin's own dispatch
+  generator emits (`dispatch.rs:2069`).
+
 ### Notes
 - The dedicated-server config file (`Hooks::register_configs` /
   `config_loading`) is deliberately **not** wired yet: the listener's argument
   type does not appear in the pinned tree's generated sources, and a wrong guess
   breaks the mod build. Settings are client-side until then
   (`Options > Mods > Realistic Terrain`); see `docs/KNOWN-ISSUES.md` §2b.
-- `cargo test --lib` is 20 tests (6 of them cover the settings path: ranges,
-  defaults, clamping, missing values, kept-value parsing, parameter mapping).
+- `cargo test --lib` is 21 tests (7 of them cover the settings path: ranges,
+  defaults, clamping, missing values, kept-value parsing, undeclared keys and
+  parameter mapping).
 
 
 ## `v0.1.0` — Initial Native Worldgen Engine (2026-11-22)
