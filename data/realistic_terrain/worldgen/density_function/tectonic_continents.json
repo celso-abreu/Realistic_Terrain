@@ -1,9 +1,0 @@
-{
-  "type": "minecraft:add",
-  "argument1": "minecraft:overworld/continents",
-  "argument2": {
-    "type": "realistic_terrain:tectonic_relief",
-    "scale": 1.0,
-    "ridge_gain": 1.25
-  }
-}
