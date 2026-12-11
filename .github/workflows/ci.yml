@@ -1,0 +1,290 @@
+# Fase 2 CI: build and validate the Terralith content mod.
+# The CI validates the package; it does NOT prove the game applies the
+# worldgen — that is only visible in-game.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: cargo horizon-mod check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install Rust 1.95.0 (documented minimum)
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --no-self-update
+          rustup default 1.95.0
+          rustc --version
+          cargo --version
+
+      - name: Cache cargo registry, git and installed tool
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/bin
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
+          key: ${{ runner.os }}-cargo-hm-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-hm-
+
+      - name: Install cargo-horizon-mod
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "install attempt $attempt/3"
+            if cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod 2>&1 | tee /tmp/install.log; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::cargo install failed after 3 attempts: $(tail -n 25 /tmp/install.log | tr '\n' '|')"
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
+
+      - name: Show tool version
+        run: |
+          cargo install --list | grep -A1 '^cargo-horizon-mod' || true
+          cargo horizon-mod 2>&1 | head -3 || true
+
+      # Byte preservation: mod/ must equal a fresh generation from upstream/.
+      - name: Verify mod/ matches upstream/ byte-for-byte
+        run: python3 tools/port.py --verify
+
+      - name: cargo horizon-mod check (project)
+        working-directory: mod
+        run: cargo horizon-mod check
+
+  fits:
+    name: cargo horizon-mod fits
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install Rust 1.95.0 (documented minimum)
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --no-self-update
+          rustup default 1.95.0
+          rustc --version
+
+      - name: Cache cargo registry, git and installed tool
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/bin
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
+          key: ${{ runner.os }}-cargo-hm-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-hm-
+
+      - name: Install cargo-horizon-mod
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "install attempt $attempt/3"
+            if cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod 2>&1 | tee /tmp/install.log; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::cargo install failed after 3 attempts: $(tail -n 25 /tmp/install.log | tr '\n' '|')"
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
+
+      # Exit codes (source: crates/cargo-horizon-mod/src/sdk_cmds.rs):
+      #   0 = fits, 1 = does not fit, 2 = not applicable / cannot be told.
+      # A content mod has no code surface, so `fits` answers 2
+      # (folder_subject -> NotApplicable): reported loudly as N/A, never as
+      # a fit verdict, and never silently green-washed as "fits".
+      - name: cargo horizon-mod fits
+        working-directory: mod
+        run: |
+          set +e
+          cargo horizon-mod fits
+          rc=$?
+          echo "fits exit code: $rc"
+          if [ "$rc" -eq 0 ]; then
+            echo "fits: OK (exit 0 = fits)"
+          elif [ "$rc" -eq 1 ]; then
+            echo "::error::fits: does not fit (exit 1)"
+            exit 1
+          elif [ "$rc" -eq 2 ]; then
+            echo "fits: NOT APPLICABLE (exit 2) — content mod, no code surface to fit (source: sdk_cmds.rs folder_subject -> NotApplicable). This is not a fit verdict."
+            exit 0
+          else
+            echo "::error::fits: unexpected exit code $rc"
+            exit 1
+          fi
+
+  build:
+    name: cargo horizon-mod build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install Rust 1.95.0 (documented minimum)
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --no-self-update
+          rustup default 1.95.0
+          rustc --version
+
+      - name: Cache cargo registry, git and installed tool
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/bin
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
+          key: ${{ runner.os }}-cargo-hm-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-hm-
+
+      - name: Install cargo-horizon-mod
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "install attempt $attempt/3"
+            if cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod 2>&1 | tee /tmp/install.log; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::cargo install failed after 3 attempts: $(tail -n 25 /tmp/install.log | tr '\n' '|')"
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
+
+      - name: cargo horizon-mod build
+        working-directory: mod
+        run: cargo horizon-mod build
+
+      - name: Report package size and file count
+        working-directory: mod
+        run: |
+          python3 - <<'PY'
+          import glob, os, zipfile
+          found = False
+          for path in sorted(glob.glob("target/horizon-mod/*.hmod")):
+              found = True
+              with zipfile.ZipFile(path) as zf:
+                  count = len(zf.infolist())
+              print(f"{path}: {os.path.getsize(path)} bytes, {count} entries")
+          if not found:
+              raise SystemExit("no .hmod produced")
+          PY
+
+      - name: Upload .hmod artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: terralith-hmod
+          path: mod/target/horizon-mod/*.hmod
+          if-no-files-found: error
+          retention-days: 30
+
+  package:
+    name: cargo horizon-mod check target/horizon-mod/<id>.hmod
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download .hmod artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: terralith-hmod
+          path: pkg
+
+      - name: Install Rust 1.95.0 (documented minimum)
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --no-self-update
+          rustup default 1.95.0
+          rustc --version
+
+      - name: Cache cargo registry, git and installed tool
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/bin
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
+          key: ${{ runner.os }}-cargo-hm-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-hm-
+
+      - name: Install cargo-horizon-mod
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "install attempt $attempt/3"
+            if cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod 2>&1 | tee /tmp/install.log; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::cargo install failed after 3 attempts: $(tail -n 25 /tmp/install.log | tr '\n' '|')"
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
+
+      - name: cargo horizon-mod check target/horizon-mod/<id>.hmod
+        run: |
+          pkg="$(ls pkg/*.hmod | head -1)"
+          echo "checking $pkg"
+          cargo horizon-mod check "$pkg"
+
+      # Content-mod limits (docs/modding/src/how-to/content-mods.md,
+      # "Namespaces and limits"): 65,536 files, 16 MiB per file, 512 MiB total.
+      - name: Compare with the documented package limits
+        run: |
+          python3 - <<'PY'
+          import glob, os, sys, zipfile
+          path = glob.glob("pkg/*.hmod")[0]
+          with zipfile.ZipFile(path) as zf:
+              infos = zf.infolist()
+          entries = len(infos)
+          total = sum(i.file_size for i in infos)
+          largest = max(i.file_size for i in infos)
+          on_disk = os.path.getsize(path)
+          print(f"{path}: {on_disk} bytes on disk, {entries} entries, "
+                f"{total} bytes uncompressed, largest entry {largest} bytes")
+          limits = {"files": 65536, "per_file": 16 * 1024 * 1024, "total": 512 * 1024 * 1024}
+          problems = []
+          if entries > limits["files"]:
+              problems.append(f"{entries} files > {limits['files']}")
+          if largest > limits["per_file"]:
+              problems.append(f"largest {largest} > {limits['per_file']}")
+          if total > limits["total"]:
+              problems.append(f"total {total} > {limits['total']}")
+          if problems:
+              print("limits FAIL: " + "; ".join(problems))
+              sys.exit(1)
+          print("limits PASS: 65536 files / 16 MiB per file / 512 MiB total")
+          PY
