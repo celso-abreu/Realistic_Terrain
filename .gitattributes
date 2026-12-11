@@ -1,0 +1,12 @@
+# Byte preservation: no end-of-line normalization anywhere in this repo.
+# The upstream Terralith JSON files use CRLF (1935 of 1940); copies must keep
+# their original bytes, so git must never convert line endings on either side.
+* -text
+
+# Binary files: no diff, no merge, no conversion.
+*.nbt binary
+*.png binary
+*.zip binary
+*.jar binary
+*.hmod binary
+*.wasm binary
