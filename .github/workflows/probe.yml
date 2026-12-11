@@ -104,12 +104,24 @@ jobs:
 
       - name: cargo horizon-mod check (project)
         working-directory: probe/work/${{ matrix.case }}
-        run: cargo horizon-mod check
+        run: |
+          set -o pipefail
+          if cargo horizon-mod check 2>&1 | tee /tmp/check.log; then
+            exit 0
+          fi
+          echo "::error::check refused: $(tail -n 25 /tmp/check.log | tr '\n' '|')"
+          exit 1
 
       - name: cargo horizon-mod build
         if: always()
         working-directory: probe/work/${{ matrix.case }}
-        run: cargo horizon-mod build
+        run: |
+          set -o pipefail
+          if cargo horizon-mod build 2>&1 | tee /tmp/build.log; then
+            exit 0
+          fi
+          echo "::error::build refused: $(tail -n 25 /tmp/build.log | tr '\n' '|')"
+          exit 1
 
       - name: Report package size and file count
         if: always()
