@@ -64,13 +64,36 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             ~/.cargo/bin
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
           key: ${{ runner.os }}-cargo-hm-${{ hashFiles('.github/workflows/probe.yml') }}
           restore-keys: |
             ${{ runner.os }}-cargo-hm-
 
+      # Pure bash+python3: runs before the install so a tool-install failure
+      # never hides the generation report.
+      - name: Generate probe mod (${{ matrix.case }})
+        run: bash probe/gen.sh "${{ matrix.case }}"
+
       # Official install command (docs/modding/src/start/first-content-mod.md).
+      # Retried: 21 parallel git/index fetches tripped a transient failure on
+      # the first run (exit 101 after 4s, same command on every matrix cell).
+      # On final failure the tail is emitted as an ::error:: annotation so the
+      # reason is readable through the actions annotations API.
       - name: Install cargo-horizon-mod
-        run: cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            echo "install attempt $attempt/3"
+            if cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod 2>&1 | tee /tmp/install.log; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::cargo install failed after 3 attempts: $(tail -n 25 /tmp/install.log | tr '\n' '|')"
+              exit 1
+            fi
+            sleep $((attempt * 30))
+          done
 
       # cargo-horizon-mod has no --version flag (its usage line is the only
       # built-in banner), so show the installed package version instead.
@@ -78,9 +101,6 @@ jobs:
         run: |
           cargo install --list | grep -A1 '^cargo-horizon-mod' || true
           cargo horizon-mod 2>&1 | head -3 || true
-
-      - name: Generate probe mod (${{ matrix.case }})
-        run: bash probe/gen.sh "${{ matrix.case }}"
 
       - name: cargo horizon-mod check (project)
         working-directory: probe/work/${{ matrix.case }}
