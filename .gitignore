@@ -1,0 +1,11 @@
+# Scratch: downloaded sources and Drive files (upstream/ is committed instead).
+.sources/
+google_drive/
+
+# Generated probe projects (probe/gen.sh output).
+probe/work/
+
+# Tool and mod build output.
+target/
+.horizon/
+*.hmod

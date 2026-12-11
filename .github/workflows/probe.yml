@@ -1,0 +1,128 @@
+# Phase-0 probe: one matrix cell per data type, so each refusal shows its own
+# error message. This CI validates the package only; it does NOT prove the
+# game applies the worldgen — that can only be seen in-game.
+name: probe
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: probe ${{ matrix.case }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        case:
+          - biome
+          - noise
+          - density_function
+          - noise_settings
+          - configured_feature
+          - placed_feature
+          - carver
+          - structure
+          - template_pool
+          - processor_list
+          - structure_set
+          - material_rule
+          - multi_noise_biome_source_parameter_list
+          - world_preset
+          - dimension_type
+          - loot_table
+          - tags
+          - predicate
+          - function
+          - structure_nbt
+          - minecraft_overwrite
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      # Rust 1.95 is the documented minimum: "You need Rust 1.95 or newer"
+      # (docs/modding/src/start/first-content-mod.md) and the workspace's
+      # rust-version = "1.95" (Cargo.toml of horizon-rust/horizon).
+      # rustup ships on the runner (actions/runner-images Ubuntu2404 readme).
+      - name: Install Rust 1.95.0 (documented minimum)
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --no-self-update
+          rustup default 1.95.0
+          rustc --version
+          cargo --version
+
+      - name: Cache cargo registry, git and installed tool
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/bin
+          key: ${{ runner.os }}-cargo-hm-${{ hashFiles('.github/workflows/probe.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-hm-
+
+      # Official install command (docs/modding/src/start/first-content-mod.md).
+      - name: Install cargo-horizon-mod
+        run: cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod
+
+      # cargo-horizon-mod has no --version flag (its usage line is the only
+      # built-in banner), so show the installed package version instead.
+      - name: Show tool version
+        run: |
+          cargo install --list | grep -A1 '^cargo-horizon-mod' || true
+          cargo horizon-mod 2>&1 | head -3 || true
+
+      - name: Generate probe mod (${{ matrix.case }})
+        run: bash probe/gen.sh "${{ matrix.case }}"
+
+      - name: cargo horizon-mod check (project)
+        working-directory: probe/work/${{ matrix.case }}
+        run: cargo horizon-mod check
+
+      - name: cargo horizon-mod build
+        if: always()
+        working-directory: probe/work/${{ matrix.case }}
+        run: cargo horizon-mod build
+
+      - name: Report package size and file count
+        if: always()
+        working-directory: probe/work/${{ matrix.case }}
+        run: |
+          python3 - <<'PY'
+          import glob, os, zipfile
+          found = False
+          for path in sorted(glob.glob("target/horizon-mod/*.hmod")):
+              found = True
+              with zipfile.ZipFile(path) as zf:
+                  count = len(zf.infolist())
+              print(f"{path}: {os.path.getsize(path)} bytes, {count} entries")
+          if not found:
+              print("no .hmod produced (build did not succeed)")
+          PY
+
+      - name: cargo horizon-mod check target/horizon-mod/<id>.hmod
+        if: always()
+        working-directory: probe/work/${{ matrix.case }}
+        run: |
+          pkg="$(ls target/horizon-mod/*.hmod 2>/dev/null | head -1 || true)"
+          if [ -z "$pkg" ]; then
+            echo "no package to check (build did not produce one)"
+            exit 0
+          fi
+          cargo horizon-mod check "$pkg"
+
+      - name: Upload .hmod artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: probe-${{ matrix.case }}
+          path: probe/work/${{ matrix.case }}/target/horizon-mod/*.hmod
+          if-no-files-found: ignore
+          retention-days: 7
