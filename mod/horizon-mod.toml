@@ -1,0 +1,9 @@
+id = "terralith"
+name = "Terralith"
+version = "2.6.5"
+description = "Terralith 2.6.5 biomes, structures and worldgen data, ported from the Fabric datapack"
+authors = ["Starmute", "catter1", "Apollo", "TheKingWhale"]
+license = "MIT"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
